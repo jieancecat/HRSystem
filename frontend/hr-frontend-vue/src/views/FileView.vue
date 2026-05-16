@@ -7,7 +7,7 @@
         <el-button type="primary" @click="showUploadDialog">
           <el-icon><Upload /></el-icon>上传文件
         </el-button>
-        <el-button @click="refreshData">
+        <el-button @click="refreshData(true)">
           <el-icon><Refresh /></el-icon>刷新
         </el-button>
       </div>
@@ -429,12 +429,14 @@ const showUploadDialog = () => {
   })
 }
 
-const refreshData = async () => {
+const refreshData = async (showMessage = false) => {
   await Promise.all([
     fetchFileList(),
     fetchFileStatistics()
   ])
-  ElMessage.success('数据已刷新')
+  if (showMessage) {
+    ElMessage.success('数据已刷新')
+  }
 }
 
 const fetchFileList = async () => {
@@ -1016,7 +1018,7 @@ const checkUploadPath = async () => {
   try {
     const response = await fileApi.checkUploadPath()
     console.log('上传路径检查结果:', response)
-    ElMessage.success('上传路径检查完成')
+    // 移除成功提示，只在出错时显示提示
   } catch (error) {
     console.error('检查上传路径失败:', error)
     ElMessage.error('检查上传路径失败')

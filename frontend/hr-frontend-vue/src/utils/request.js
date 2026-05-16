@@ -12,13 +12,18 @@ const service = axios.create({
 // 请求拦截器
 service.interceptors.request.use(
     config => {
-        const token = localStorage.getItem('hr_token') ||
-            sessionStorage.getItem('hr_token') ||
-            localStorage.getItem('token') ||
-            sessionStorage.getItem('token')
+        // 检查是否是登录接口，登录接口不需要token
+        const isLoginUrl = config.url && (config.url.includes('/auth/login') || config.url.includes('/auth/register'))
+        
+        if (!isLoginUrl) {
+            const token = localStorage.getItem('hr_token') ||
+                sessionStorage.getItem('hr_token') ||
+                localStorage.getItem('token') ||
+                sessionStorage.getItem('token')
 
-        if (token) {
-            config.headers['Authorization'] = `Bearer ${token}`
+            if (token) {
+                config.headers['Authorization'] = `Bearer ${token}`
+            }
         }
 
         return config
@@ -37,21 +42,28 @@ service.interceptors.response.use(
 
         const res = response.data
 
-        if (res && res.code !== undefined) {
-            if (res.code === 200 || res.code === 0) {
-                return res.data !== undefined ? res.data : res
-            } else if (res.code === 401 || res.code === 403) {
-                ElMessage.error(res.message || '登录已过期，请重新登录')
-                localStorage.removeItem('hr_token')
-                localStorage.removeItem('userInfo')
-                router.push('/login')
-                return Promise.reject(new Error(res.message || '未授权'))
-            } else {
-                if (!response.config.noErrorMsg) {
-                    ElMessage.error(res.message || '请求失败')
+        if (res && typeof res === 'object') {
+            if (res.code !== undefined) {
+                const codeNum = parseInt(res.code)
+                if (codeNum === 200 || codeNum === 0) {
+                    return res.data !== undefined ? res.data : res
+                } else if (codeNum === 401 || codeNum === 403) {
+                    ElMessage.error(res.message || '登录已过期，请重新登录')
+                    localStorage.removeItem('hr_token')
+                    localStorage.removeItem('userInfo')
+                    router.push('/login')
+                    return Promise.reject(new Error(res.message || '未授权'))
+                } else {
+                    if (!response.config.noErrorMsg) {
+                        ElMessage.error(res.message || '请求失败')
+                    }
+                    return Promise.reject(new Error(res.message || 'Error'))
                 }
-                return Promise.reject(new Error(res.message || 'Error'))
+            } else {
+                return res
             }
+        } else if (res === null || res === undefined) {
+            return response
         } else {
             return res
         }

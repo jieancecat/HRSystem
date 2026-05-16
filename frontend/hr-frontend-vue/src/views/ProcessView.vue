@@ -35,16 +35,16 @@
     <!-- 选项卡 -->
     <el-tabs v-model="activeTab" @tab-click="handleTabChange">
       <el-tab-pane label="我发起的" name="myApply">
-        <my-apply-list ref="myApplyRef" :data="myApplyData" :loading="loading" @view-detail="showProcessDetail"/>
+        <my-apply-list ref="myApplyRef" :data="myApplyData" :loading="loading" @view-detail="showProcessDetail" @refresh="refreshCurrentList"/>
       </el-tab-pane>
       <el-tab-pane label="待我审批" name="myApprove">
-        <my-approve-list ref="myApproveRef" :data="myApproveData" :loading="loading" @view-detail="showProcessDetail"/>
+        <my-approve-list ref="myApproveRef" :data="myApproveData" :loading="loading" @view-detail="showProcessDetail" @refresh="refreshCurrentList"/>
       </el-tab-pane>
       <el-tab-pane label="已处理" name="processed">
-        <processed-list ref="processedRef" :data="processedData" :loading="loading" @view-detail="showProcessDetail"/>
+        <processed-list ref="processedRef" :data="processedData" :loading="loading" @view-detail="showProcessDetail" @refresh="refreshCurrentList"/>
       </el-tab-pane>
       <el-tab-pane label="全部流程" name="all">
-        <all-process-list ref="allProcessRef" :data="allProcessData" :loading="loading" @view-detail="showProcessDetail"/>
+        <all-process-list ref="allProcessRef" :data="allProcessData" :loading="loading" @view-detail="showProcessDetail" @refresh="refreshCurrentList"/>
       </el-tab-pane>
     </el-tabs>
 
@@ -52,26 +52,82 @@
     <el-dialog
         v-model="createDialogVisible"
         title="发起新流程"
-        width="700px"
+        width="800px"
         :close-on-click-modal="false"
     >
-      <el-form :model="applyForm" label-width="100px" ref="applyFormRef" :rules="formRules">
-        <el-form-item label="流程类型" prop="type" required>
-          <el-select v-model="applyForm.type" placeholder="请选择流程类型" style="width: 100%;" @change="handleTypeChange">
-            <el-option
-                v-for="type in processTypes"
-                :key="type.value"
-                :label="type.label"
-                :value="type.value"
-            >
-              <div class="process-type-option">
-                <el-icon :color="type.color"><component :is="type.icon" /></el-icon>
-                <span style="margin-left: 10px;">{{ type.label }}</span>
-                <el-tag size="small" style="margin-left: 10px;">{{ type.time }}</el-tag>
-              </div>
-            </el-option>
-          </el-select>
-        </el-form-item>
+      <el-form :model="applyForm" label-width="120px" ref="applyFormRef" :rules="formRules">
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="流程类型" prop="type" required>
+              <el-select v-model="applyForm.type" placeholder="请选择流程类型" style="width: 100%;" @change="handleTypeChange">
+                <el-option
+                    v-for="type in processTypes"
+                    :key="type.value"
+                    :label="type.label"
+                    :value="type.value"
+                >
+                  <div class="process-type-option">
+                    <el-icon :color="type.color"><component :is="type.icon" /></el-icon>
+                    <span style="margin-left: 10px;">{{ type.label }}</span>
+                    <el-tag size="small" style="margin-left: 10px;">{{ type.time }}</el-tag>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="流程标题" prop="title" required>
+              <el-input 
+                  v-model="applyForm.title" 
+                  placeholder="请输入流程标题" 
+                  style="width: 100%;"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="申请人">
+              <el-input 
+                  :value="currentUser.name" 
+                  disabled 
+                  style="width: 100%;"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="申请部门">
+              <el-input 
+                  :value="currentUser.dept" 
+                  disabled 
+                  style="width: 100%;"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="申请日期">
+              <el-date-picker 
+                  :model-value="applyForm.applyDate" 
+                  disabled 
+                  type="datetime"
+                  style="width: 100%;"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="紧急程度" prop="priority">
+              <el-radio-group v-model="applyForm.priority">
+                <el-radio-button label="low">普通</el-radio-button>
+                <el-radio-button label="normal">紧急</el-radio-button>
+                <el-radio-button label="high">特急</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+        </el-row>
 
         <!-- 动态表单组件 -->
         <component
@@ -84,7 +140,7 @@
           <el-select
               v-model="applyForm.approvers"
               multiple
-              placeholder="请选择审批人"
+              placeholder="请选择审批人（可多选，按顺序审批）"
               style="width: 100%;"
           >
             <el-option
@@ -94,13 +150,14 @@
                 :value="user.id"
             />
           </el-select>
+          <div style="margin-top: 5px; color: #909399; font-size: 12px;">提示：多选审批人时，将按选择顺序依次审批</div>
         </el-form-item>
 
         <el-form-item label="抄送人">
           <el-select
               v-model="applyForm.ccUsers"
               multiple
-              placeholder="请选择抄送人"
+              placeholder="请选择抄送人（选填）"
               style="width: 100%;"
           >
             <el-option
@@ -110,14 +167,35 @@
                 :value="user.id"
             />
           </el-select>
+          <div style="margin-top: 5px; color: #909399; font-size: 12px;">提示：抄送人会收到流程进度通知，但无需审批</div>
         </el-form-item>
 
-        <el-form-item label="紧急程度" prop="priority">
-          <el-radio-group v-model="applyForm.priority">
-            <el-radio-button label="low">普通</el-radio-button>
-            <el-radio-button label="normal">紧急</el-radio-button>
-            <el-radio-button label="high">特急</el-radio-button>
-          </el-radio-group>
+        <el-form-item label="附件上传">
+          <el-upload
+              :action="uploadUrl"
+              :headers="uploadHeaders"
+              :file-list="applyForm.attachments"
+              :on-success="handleAttachmentUpload"
+              :on-remove="handleAttachmentRemove"
+              multiple
+              :limit="5"
+              accept=".doc,.docx,.pdf,.jpg,.png,.xlsx,.xls"
+              list-type="text"
+          >
+            <el-button type="primary">
+              <el-icon><Upload /></el-icon>点击上传附件
+            </el-button>
+            <div style="margin-top: 5px; color: #909399; font-size: 12px;">支持 doc, docx, pdf, jpg, png, xlsx, xls 格式，最多上传5个文件</div>
+          </el-upload>
+        </el-form-item>
+
+        <el-form-item label="备注说明">
+          <el-input 
+              v-model="applyForm.remark" 
+              type="textarea" 
+              :rows="3" 
+              placeholder="请输入其他说明（选填）" 
+          />
         </el-form-item>
       </el-form>
 
@@ -135,7 +213,7 @@
         :title="`流程详情 - ${currentProcess.title}`"
         width="800px"
     >
-      <process-detail :process="currentProcess" @refresh="refreshLists" />
+      <process-detail :process="currentProcess" @refresh="refreshLists" @approve="handleProcessApprove" @reject="handleProcessReject" @cancel="handleProcessCancel" @archive="handleProcessArchive" />
     </el-dialog>
   </div>
 </template>
@@ -146,7 +224,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Plus, Refresh, Clock, Check, Close,
-  Document, Money, Timer, Setting
+  Document, Money, Timer, Setting, Upload
 } from '@element-plus/icons-vue'
 
 // 导入API
@@ -252,12 +330,33 @@ const allUsers = ref([])
 // 申请表单
 const applyForm = reactive({
   type: '',
+  title: '',
   details: {},
   approvers: [],
   ccUsers: [],
   priority: 'normal',
-  title: '' // 添加title字段
+  applyDate: new Date().toISOString().slice(0, 16),
+  attachments: [],
+  remark: ''
 })
+
+// 当前用户信息
+const userStore = useUserStore()
+const currentUser = computed(() => {
+  const user = userStore.userInfo || {}
+  return {
+    name: user.nickName || user.username || user.name || '未知用户',
+    dept: user.deptName || user.dept_name || user.departmentName || '未知部门'
+  }
+})
+
+// 上传URL
+const uploadUrl = '/api/file/upload'
+
+// 上传请求头（携带JWT token）
+const uploadHeaders = computed(() => ({
+  Authorization: `Bearer ${userStore.token}`
+}))
 
 const currentProcess = ref({})
 const applyFormRef = ref()
@@ -369,11 +468,31 @@ const loadApproversAndUsers = async () => {
 
 const resetApplyForm = () => {
   applyForm.type = ''
+  applyForm.title = ''
   applyForm.details = {}
   applyForm.approvers = []
   applyForm.ccUsers = []
   applyForm.priority = 'normal'
-  applyForm.title = ''
+  applyForm.applyDate = new Date().toISOString().slice(0, 16)
+  applyForm.attachments = []
+  applyForm.remark = ''
+}
+
+const handleAttachmentUpload = (response, file, fileList) => {
+  if (response && response.url) {
+    applyForm.attachments.push({
+      name: file.name,
+      url: response.url,
+      size: file.size
+    })
+  }
+}
+
+const handleAttachmentRemove = (file, fileList) => {
+  const index = applyForm.attachments.findIndex(item => item.name === file.name)
+  if (index > -1) {
+    applyForm.attachments.splice(index, 1)
+  }
 }
 
 const handleTypeChange = (type) => {
@@ -534,19 +653,19 @@ const submitApply = async () => {
     await applyFormRef.value.validate()
     submitting.value = true
 
-    // 生成流程标题
     const processTitle = generateProcessTitle()
     applyForm.title = processTitle
 
-    // 准备提交数据 - 根据 ApplyFormDTO 结构调整
     const submitData = {
       type: applyForm.type,
       title: processTitle,
-      detailsJson: JSON.stringify(applyForm.details), // 将 details 转换为 JSON 字符串
-      details: applyForm.details, // 也可以同时传递对象，后端优先使用 detailsJson
+      detailsJson: JSON.stringify(applyForm.details),
+      details: applyForm.details,
       approvers: applyForm.approvers.map(id => id.toString()),
       ccUsers: applyForm.ccUsers.map(id => id.toString()),
-      priority: getPriorityValue(applyForm.priority)
+      priority: getPriorityValue(applyForm.priority),
+      attachments: JSON.stringify(applyForm.attachments),
+      remark: applyForm.remark
     }
 
     console.log('提交的数据:', submitData)
@@ -555,12 +674,10 @@ const submitApply = async () => {
 
     console.log('创建流程响应:', res)
 
-    // 根据您的API响应结构调整
-    if (res && (res.code === 200 || res.code === 0|| res.success)) {
+    if (res && (res.processId || res.processNo)) {
       ElMessage.success(res.message || '申请提交成功')
       createDialogVisible.value = false
-
-      // 手动更新"已发起"的统计数据
+      
       const currentStats = [...processStats.value]
       const appliedIndex = currentStats.findIndex(stat => stat.label === '已发起')
       if (appliedIndex !== -1) {
@@ -569,13 +686,11 @@ const submitApply = async () => {
         processStats.value = currentStats
       }
 
-      // 刷新列表
-      refreshCurrentList()
+      await refreshCurrentList()
 
-      // 异步获取最新统计数据（不阻塞UI）
       setTimeout(() => {
         fetchProcessStats()
-      }, 1000)
+      }, 500)
     } else if (res && res.message) {
       ElMessage.error(res.message)
     } else {
@@ -666,10 +781,8 @@ const refreshAllData = async () => {
   try {
     await fetchProcessStats()
     refreshCurrentList()
-    ElMessage.success('数据已刷新')
   } catch (error) {
     console.error('刷新数据失败:', error)
-    ElMessage.error('刷新数据失败')
   }
 }
 
@@ -762,6 +875,87 @@ const fetchProcessTypes = async () => {
       { value: 'purchase', label: '物品采购', icon: 'Document', color: '#909399', time: '3-7个工作日' },
       { value: 'resign', label: '离职申请', icon: 'Setting', color: '#f56c6c', time: '7-15个工作日' }
     ]
+  }
+}
+
+// 审批操作处理
+const handleProcessApprove = async (process, comment) => {
+  try {
+    const res = await processApi.approve({
+      processId: process.id,
+      result: 1,
+      comment: comment || '同意'
+    })
+
+    console.log('审批通过响应:', res)
+
+    if (res && res.success) {
+      ElMessage.success(res.message || '审批通过')
+      detailDialogVisible.value = false
+      await refreshAllData()
+    } else {
+      ElMessage.error(res?.message || '审批失败')
+    }
+  } catch (error) {
+    console.error('审批通过失败:', error)
+    ElMessage.error('审批失败，请稍后重试')
+  }
+}
+
+const handleProcessReject = async (process, comment) => {
+  try {
+    const res = await processApi.approve({
+      processId: process.id,
+      result: 2,
+      comment: comment || '不同意'
+    })
+
+    console.log('审批拒绝响应:', res)
+
+    if (res && res.success) {
+      ElMessage.success(res.message || '审批拒绝')
+      detailDialogVisible.value = false
+      await refreshAllData()
+    } else {
+      ElMessage.error(res?.message || '拒绝失败')
+    }
+  } catch (error) {
+    console.error('审批拒绝失败:', error)
+    ElMessage.error('拒绝失败，请稍后重试')
+  }
+}
+
+const handleProcessCancel = async (process) => {
+  try {
+    const res = await processApi.cancel(process.id)
+
+    if (res && (res.success || res.code === 200)) {
+      ElMessage.success(res.message || '流程已撤销')
+      detailDialogVisible.value = false
+      await refreshAllData()
+    } else {
+      ElMessage.error(res?.message || '撤销失败')
+    }
+  } catch (error) {
+    console.error('撤销流程失败:', error)
+    ElMessage.error('撤销失败，请稍后重试')
+  }
+}
+
+const handleProcessArchive = async (process) => {
+  try {
+    const res = await processApi.archive(process.id)
+
+    if (res && (res.success || res.code === 200)) {
+      ElMessage.success(res.message || '流程已归档')
+      detailDialogVisible.value = false
+      await refreshAllData()
+    } else {
+      ElMessage.error(res?.message || '归档失败')
+    }
+  } catch (error) {
+    console.error('归档流程失败:', error)
+    ElMessage.error('归档失败，请稍后重试')
   }
 }
 

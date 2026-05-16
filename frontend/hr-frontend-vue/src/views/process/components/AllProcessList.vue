@@ -1,9 +1,6 @@
 <template>
   <div class="all-process-list">
     <div class="list-header">
-      <el-button type="primary" @click="refresh" :loading="loading">
-        <el-icon><Refresh /></el-icon>刷新
-      </el-button>
       <div class="header-right">
         <el-input
             v-model="searchKeyword"

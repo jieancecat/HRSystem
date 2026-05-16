@@ -1,9 +1,6 @@
 <template>
   <div class="my-apply-list">
     <div class="list-header">
-      <el-button type="primary" @click="refresh" :loading="loading">
-        <el-icon><Refresh /></el-icon>刷新
-      </el-button>
       <div class="header-right">
         <el-input
             v-model="searchKeyword"
@@ -51,7 +48,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" size="small" @click.stop="viewDetail(row)">
             详情
@@ -64,6 +61,14 @@
           >
             撤销
           </el-button>
+          <el-button
+              v-if="row.status === 3 || row.status === 4 || row.status === 5"
+              type="danger"
+              size="small"
+              @click.stop="handleDelete(row)"
+          >
+            删除
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -73,7 +78,7 @@
 </template>
 
 <script setup>
-import { defineProps, defineEmits, ref, computed, onMounted } from 'vue'
+import { defineProps, defineEmits, ref, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { processApi } from '@/api/process'
@@ -123,18 +128,18 @@ onMounted(() => {
   fetchData()
 })
 
+watch(() => props.data, (newData) => {
+  if (newData && Array.isArray(newData)) {
+    list.value = [...newData]
+  }
+}, { deep: true })
+
 defineExpose({
   refresh: fetchData
 })
 
 const filteredData = computed(() => {
-  let dataSource = []
-
-  if (Array.isArray(list.value) && list.value.length > 0) {
-    dataSource = list.value
-  } else if (props.data && Array.isArray(props.data) && props.data.length > 0) {
-    dataSource = props.data
-  }
+  let dataSource = list.value
 
   if (!searchKeyword.value) return dataSource
 
@@ -147,6 +152,18 @@ const filteredData = computed(() => {
     )
   })
 })
+
+watch(() => props.data, (newData) => {
+  if (newData && Array.isArray(newData)) {
+    list.value = newData.map(item => ({
+      ...item,
+      processTypeName: item.processTypeName || getProcessTypeText(item.processType),
+      statusName: item.statusName || getStatusText(item.status),
+      priorityName: item.priorityName || getPriorityText(item.priority),
+      applicantName: item.applicantName || item.applicant_name || '未知'
+    }))
+  }
+}, { immediate: true, deep: true })
 
 const getTypeTagType = (type) => {
   const types = {
@@ -225,21 +242,45 @@ const handleCancel = (process) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    processApi.cancel(process.id)
-        .then(response => {
-          if (response && (response.code === 200 || response.success)) {
-            ElMessage.success(response.message || '流程已撤销')
-            fetchData()
-            emit('refresh')
-          } else {
-            ElMessage.error(response?.message || '撤销失败')
-          }
-        })
-        .catch(error => {
-          console.error('撤销失败:', error)
-          ElMessage.error('撤销失败: ' + (error.message || '未知错误'))
-        })
+  }).then(async () => {
+    try {
+      const response = await processApi.cancel(process.id)
+      
+      if (response) {
+        ElMessage.success(response.message || '流程已撤销')
+        await fetchData()
+        emit('refresh')
+      } else {
+        ElMessage.error(response?.message || '撤销失败')
+      }
+    } catch (error) {
+      console.error('撤销失败:', error)
+      ElMessage.error('撤销失败: ' + (error.message || '未知错误'))
+    }
+  })
+}
+
+const handleDelete = (process) => {
+  ElMessageBox.confirm('确定要删除该流程吗？删除后将无法恢复！', '确认删除', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'danger'
+  }).then(async () => {
+    try {
+      const response = await processApi.delete(process.id)
+      
+      if (response) {
+        ElMessage.success(response.message || '流程已删除')
+        // 从本地列表中移除删除的项
+        list.value = list.value.filter(item => item.id !== process.id)
+        emit('refresh')
+      } else {
+        ElMessage.error(response?.message || '删除失败')
+      }
+    } catch (error) {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败: ' + (error.message || '未知错误'))
+    }
   })
 }
 

@@ -142,7 +142,7 @@ export const processApi = {
     // 删除流程
     delete(id) {
         return request({
-            url: `/process/delete/${id}`,
+            url: `/process/${id}`,
             method: 'DELETE'
         })
     }

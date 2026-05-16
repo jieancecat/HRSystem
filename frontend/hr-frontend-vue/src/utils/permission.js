@@ -53,6 +53,19 @@ function getCachedPermissions() {
  */
 export async function initUserPermissions() {
     try {
+        // 检查是否有token
+        const token = localStorage.getItem('hr_token')
+        if (!token) {
+            console.log('未登录，使用默认权限')
+            // 使用默认权限
+            const defaultPerms = ['file:view', 'profile:view']
+            const userStore = useUserStore()
+            userStore.setPermissions(defaultPerms)
+            localStorage.setItem('user_perms', JSON.stringify(defaultPerms))
+            permissionCache = defaultPerms
+            return defaultPerms
+        }
+
         // 调用后端接口获取当前用户的权限列表
         const perms = await userApi.getMyPermissions()
 
@@ -79,7 +92,7 @@ export async function initUserPermissions() {
     } catch (error) {
         console.error('初始化用户权限失败:', error)
         // 设置默认权限
-        const defaultPerms = []
+        const defaultPerms = ['file:view', 'profile:view']
         localStorage.setItem('user_perms', JSON.stringify(defaultPerms))
         permissionCache = defaultPerms
 

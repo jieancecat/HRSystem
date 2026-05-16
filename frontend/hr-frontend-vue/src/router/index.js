@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import LoginView from '@/views/LoginView.vue'
 import LayoutView from '@/views/LayoutView.vue'
+import HomePage from '@/views/HomePage.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import NoPermissionView from '@/views/NoPermissionView.vue'
 
@@ -21,6 +22,17 @@ const routes = [
         name: 'Main',
         component: LayoutView,
         children: [
+            // 首页（登录后默认页面）
+            {
+                path: '',
+                name: 'Home',
+                component: HomePage,
+                meta: {
+                    title: '首页',
+                    requiresAuth: true,
+                    requiredPermissions: []
+                }
+            },
             // 数据看板
             {
                 path: 'dashboard',
@@ -170,6 +182,54 @@ const routes = [
                     requiresAuth: true,
                     requiredPermissions: ['profile:view']
                 }
+            },
+
+            // 公告通知
+            {
+                path: 'announcement',
+                name: 'Announcement',
+                component: () => import('@/views/AnnouncementView.vue'),
+                meta: {
+                    title: '公告通知',
+                    requiresAuth: true,
+                    requiredPermissions: []
+                }
+            },
+
+            // 薪资管理
+            {
+                path: 'salary',
+                name: 'Salary',
+                component: () => import('@/views/SalaryView.vue'),
+                meta: {
+                    title: '薪资查询',
+                    requiresAuth: true,
+                    requiredPermissions: ['salary:view']
+                }
+            },
+
+            // 考勤管理
+            {
+                path: 'attendance',
+                name: 'Attendance',
+                component: () => import('@/views/AttendanceView.vue'),
+                meta: {
+                    title: '考勤管理',
+                    requiresAuth: true,
+                    requiredPermissions: ['attendance:view']
+                }
+            },
+
+            // 假期管理
+            {
+                path: 'leave',
+                name: 'Leave',
+                component: () => import('@/views/LeaveView.vue'),
+                meta: {
+                    title: '假期管理',
+                    requiresAuth: true,
+                    requiredPermissions: ['leave:view']
+                }
             }
         ]
     },
@@ -258,33 +318,9 @@ router.beforeEach((to, from, next) => {
 
     // 处理默认重定向
     if (to.path === '/main') {
-        const userInfoStr = localStorage.getItem('user_info')
-        const permsStr = localStorage.getItem('user_perms')
-        const rolesStr = localStorage.getItem('user_roles')
-
-        if (userInfoStr && permsStr && rolesStr) {
-            try {
-                const userInfo = JSON.parse(userInfoStr)
-                const permissions = JSON.parse(permsStr)
-                const roles = JSON.parse(rolesStr)
-
-                const hasDashboardPerm = permissions.includes('dashboard:view')
-                const isEmployee = roles.some(role =>
-                    role.roleKey === 'employee' ||
-                    role.role_name === '普通员工' ||
-                    role.roleName === '普通员工'
-                )
-
-                // 普通员工无dashboard权限，重定向到个人中心
-                if (isEmployee && !hasDashboardPerm) {
-                    next('/main/profile')
-                    return
-                }
-            } catch (error) {
-                next('/main/dashboard')
-                return
-            }
-        }
+        // 登录后默认跳转到首页
+        next('/main/')
+        return
     }
 
     next()

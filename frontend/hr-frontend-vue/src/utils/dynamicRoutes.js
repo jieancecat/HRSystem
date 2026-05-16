@@ -6,6 +6,13 @@ import LayoutView from '@/views/LayoutView.vue'
  */
 export async function generateRoutes() {
     try {
+        // 检查是否有token
+        const token = localStorage.getItem('hr_token')
+        if (!token) {
+            console.log('未登录，使用默认路由')
+            return getDefaultRoutes()
+        }
+
         const menuTree = await userApi.getMyMenus()
         console.log('获取到的菜单树:', menuTree)
 

@@ -4,15 +4,52 @@
       <!-- 左侧：会话列表 -->
       <el-aside width="280px" class="session-sidebar">
         <div class="sidebar-header">
-          <h3>内部沟通</h3>
+          <div class="header-title">
+            <div class="title-icon">
+              <el-icon class="icon-chat"><ChatDotRound /></el-icon>
+            </div>
+            <div>
+              <h3>内部沟通</h3>
+              <p class="subtitle">{{ chatStore.sessions.length }} 个会话</p>
+            </div>
+          </div>
           <el-button
               type="primary"
               size="small"
+              class="create-btn"
               @click="showCreateGroup = true"
           >
             <el-icon><Plus /></el-icon>
             新建群聊
           </el-button>
+        </div>
+
+        <!-- 待处理邀请 -->
+        <div v-if="pendingInvitations.length > 0" class="pending-invitations">
+          <div class="invitation-header">
+            <span>群邀请</span>
+            <el-badge :value="pendingInvitations.length" type="warning" />
+          </div>
+          <div class="invitation-list">
+            <div
+                v-for="invitation in pendingInvitations"
+                :key="invitation.id"
+                class="invitation-item"
+            >
+              <div class="invitation-info">
+                <div class="invitation-title">{{ invitation.groupName }}</div>
+                <div class="invitation-subtitle">{{ invitation.inviterName }} 邀请你加入</div>
+              </div>
+              <div class="invitation-actions">
+                <el-button type="success" size="small" @click="handleAcceptInvitation(invitation.id)">
+                  接受
+                </el-button>
+                <el-button type="danger" size="small" @click="handleRejectInvitation(invitation.id)">
+                  拒绝
+                </el-button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="session-list">
@@ -24,17 +61,31 @@
               :class="{ active: isActiveSession(session) }"
               @click="selectSession(session)"
           >
-            <el-avatar :size="40" :src="getValidImageUrl(session.avatar)">{{ session.name.charAt(0) }}</el-avatar>
+            <div class="avatar-wrapper">
+              <el-avatar :size="44" :src="getValidImageUrl(session.avatar)" class="session-avatar">
+                <template #default>
+                  <el-icon v-if="session.type === 'group'" class="avatar-icon"><UserFilled /></el-icon>
+                  <span v-else>{{ session.name?.charAt(0) || '?' }}</span>
+                </template>
+              </el-avatar>
+              <span v-if="session.type === 'group'" class="session-type-badge">群</span>
+            </div>
             <div class="session-info">
-              <div class="session-name">{{ session.name }}</div>
-              <div class="session-preview">{{ session.lastMessage }}</div>
+              <div class="session-name-row">
+                <span class="session-name">{{ session.name }}</span>
+                <span class="session-time">{{ session.time }}</span>
+              </div>
+              <div class="session-preview">
+                <el-icon v-if="session.type === 'group'" class="preview-icon"><UserFilled /></el-icon>
+                <span>{{ session.lastMessage }}</span>
+              </div>
             </div>
             <div class="session-meta">
-              <span class="session-time">{{ session.time }}</span>
               <el-badge
                   v-if="session.unreadCount > 0"
-                  :value="session.unreadCount"
+                  :value="session.unreadCount > 99 ? '99+' : session.unreadCount"
                   type="danger"
+                  class="unread-badge"
               />
             </div>
           </div>
@@ -59,8 +110,11 @@
       <el-main class="chat-main">
         <!-- 默认状态：选择会话提示 -->
         <div v-if="!activeSession" class="empty-chat">
-          <el-icon :size="80" color="#c0c4cc"><ChatLineRound /></el-icon>
-          <p>选择一个聊天以开始对话</p>
+          <div class="empty-icon">
+            <el-icon class="icon-large"><ChatDotRound /></el-icon>
+          </div>
+          <h3>选择一个聊天</h3>
+          <p>开始与同事交流，分享工作进展</p>
         </div>
 
         <!-- 聊天会话组件 -->
@@ -146,7 +200,10 @@ import { useChatStore } from '@/stores/chatStore'
 import { chatApi } from '@/api/chat'
 import webSocketService from '@/utils/websocket'
 import ChatSession from './ChatSession.vue'
-import { ChatLineRound, Plus } from '@element-plus/icons-vue'
+import { 
+  ChatLineRound, Plus, ChatDotRound, UserFilled, Bell, Search, 
+  Picture, ChatDotRound as SmileIcon, Paperclip, More
+} from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const router = useRouter()
@@ -181,6 +238,9 @@ const groupForm = ref({
   memberIds: []
 })
 
+// 待处理邀请
+const pendingInvitations = ref([])
+
 // 存储创建的ObjectURL，用于后续清理
 const createdObjectURLs = ref([])
 
@@ -211,10 +271,13 @@ watch(() => showCreateGroup.value, (newValue) => {
 onMounted(async () => {
   // 加载会话列表
   await chatStore.loadRecentContacts()
-  
+
   // 加载未读消息数
   await chatStore.loadUnreadCount()
-  
+
+  // 加载待处理邀请
+  await loadPendingInvitations()
+
   // 连接WebSocket
   webSocketService.connect()
 
@@ -308,9 +371,7 @@ async function searchUsers(query) {
   try {
     // 确保currentUserId有值
     const userId = currentUserId.value || 1 // 默认使用admin的ID
-    console.log('搜索用户:', query, 'userId:', userId)
     const response = await chatApi.searchUsers(userId, query)
-    console.log('搜索结果:', response)
     searchResults.value = response || []
   } catch (error) {
     console.error('搜索用户失败:', error)
@@ -323,7 +384,6 @@ async function searchUsers(query) {
 // 监听成员选择变化，清空搜索关键词
 watch(() => groupForm.value.memberIds, () => {
   // 当成员选择发生变化时，可以在这里添加逻辑
-  console.log('成员选择变化:', groupForm.value.memberIds)
 })
 
 // 处理头像上传成功
@@ -331,34 +391,19 @@ function handleAvatarSuccess(res, file) {
   // 清理之前可能创建的ObjectURL
   cleanupObjectURLs()
 
-  console.log('头像上传成功，返回数据:', res)
-  console.log('返回数据类型:', typeof res)
-  console.log('返回数据JSON字符串:', JSON.stringify(res))
-
   // 尝试解析返回的数据
   let fileData = null
 
   // 检查各种可能的数据格式
   if (res && res.id) {
-    console.log('直接返回FileEntity对象')
     fileData = res
   } else if (res && res.data) {
-    console.log('返回Result对象，包含data字段')
     if (res.data.id) {
       fileData = res.data
-    } else {
-      console.log('data字段不是FileEntity对象:', res.data)
     }
-  } else {
-    console.log('无法解析返回数据，尝试其他格式')
-    console.log('res.code:', res?.code)
-    console.log('res.data:', res?.data)
-    console.log('res.message:', res?.message)
   }
 
   if (fileData) {
-    console.log('fileData:', fileData)
-    console.log('fileData.id:', fileData.id)
     // 构建文件预览URL
     groupForm.value.groupAvatar = `/api/file/preview/${fileData.id}`
     ElMessage.success('头像上传成功')
@@ -387,6 +432,52 @@ function beforeAvatarUpload(file) {
     ElMessage.error('图片大小不能超过2MB!')
   }
   return isJpgOrPng && isLt2M
+}
+
+// 加载待处理邀请
+async function loadPendingInvitations() {
+  try {
+    const invitations = await chatApi.getPendingInvitations(currentUserId.value)
+    pendingInvitations.value = invitations || []
+  } catch (error) {
+    console.error('加载待处理邀请失败:', error)
+  }
+}
+
+// 处理接受邀请
+async function handleAcceptInvitation(invitationId) {
+  try {
+    const success = await chatApi.acceptGroupInvitation(invitationId, currentUserId.value)
+    if (success) {
+      ElMessage.success('已接受邀请')
+      // 重新加载邀请列表
+      await loadPendingInvitations()
+      // 重新加载群聊列表
+      await chatStore.loadRecentContacts()
+    } else {
+      ElMessage.error('接受邀请失败')
+    }
+  } catch (error) {
+    console.error('接受邀请失败:', error)
+    ElMessage.error('接受邀请失败')
+  }
+}
+
+// 处理拒绝邀请
+async function handleRejectInvitation(invitationId) {
+  try {
+    const success = await chatApi.rejectGroupInvitation(invitationId, currentUserId.value)
+    if (success) {
+      ElMessage.success('已拒绝邀请')
+      // 重新加载邀请列表
+      await loadPendingInvitations()
+    } else {
+      ElMessage.error('拒绝邀请失败')
+    }
+  } catch (error) {
+    console.error('拒绝邀请失败:', error)
+    ElMessage.error('拒绝邀请失败')
+  }
 }
 
 // 处理创建群组
@@ -465,36 +556,81 @@ function handleGroupDeleted(groupId) {
 
 <style scoped>
 .chat-container {
-  height: calc(100vh - 60px);
-  background: #f5f5f5;
+  height: calc(100vh - 70px);
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
 }
 
 .chat-layout {
   height: 100%;
-  border-radius: 8px;
+  border-radius: 16px;
   overflow: hidden;
   background: white;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
 }
 
 .session-sidebar {
-  border-right: 1px solid #e4e7ed;
-  background: #fafafa;
+  border-right: 1px solid rgba(0, 0, 0, 0.05);
+  background: #ffffff;
   display: flex;
   flex-direction: column;
 }
 
 .sidebar-header {
-  padding: 20px;
-  border-bottom: 1px solid #e4e7ed;
+  padding: 20px 20px;
+  border-bottom: 1px solid #f0f0f0;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.title-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-chat {
+  font-size: 20px;
+  color: white;
 }
 
 .sidebar-header h3 {
   margin: 0;
-  color: #303133;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.create-btn {
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+.create-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
 }
 
 .session-list {
@@ -503,56 +639,109 @@ function handleGroupDeleted(groupId) {
 }
 
 .session-item {
-  padding: 12px 16px;
+  padding: 14px 16px;
   display: flex;
   align-items: center;
   cursor: pointer;
-  border-bottom: 1px solid #f0f0f0;
-  transition: background-color 0.2s;
+  border-bottom: 1px solid #f5f5f5;
+  transition: all 0.2s ease;
 }
 
 .session-item:hover {
-  background-color: #f5f7fa;
+  background-color: #f8fafc;
+  padding-left: 18px;
 }
 
 .session-item.active {
-  background-color: #e6f4ff;
-  border-left: 3px solid #409eff;
+  background-color: rgba(102, 126, 234, 0.08);
+  border-left: 3px solid #667eea;
+}
+
+.avatar-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.session-avatar {
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.avatar-icon {
+  font-size: 18px;
+}
+
+.session-type-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: #667eea;
+  color: white;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 10px;
 }
 
 .session-info {
   flex: 1;
-  margin-left: 12px;
+  margin-left: 14px;
   min-width: 0;
+}
+
+.session-name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .session-name {
   font-weight: 500;
-  color: #303133;
-  margin-bottom: 4px;
+  color: #1f2937;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.session-time {
+  font-size: 11px;
+  color: #9ca3af;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
 .session-preview {
-  font-size: 12px;
-  color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #6b7280;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.preview-icon {
+  font-size: 12px;
+  color: #9ca3af;
 }
 
 .session-meta {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  margin-left: 12px;
 }
 
-.session-time {
-  font-size: 12px;
-  color: #c0c4cc;
-  margin-bottom: 4px;
+.unread-badge {
+  font-size: 11px;
+  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
 }
 
 .session-more-btn {
@@ -574,7 +763,7 @@ function handleGroupDeleted(groupId) {
 }
 
 .session-more-btn:hover {
-  color: #409eff;
+  color: #667eea;
 }
 
 .chat-main {
@@ -586,14 +775,39 @@ function handleGroupDeleted(groupId) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  color: #c0c4cc;
+  justify-content: center;
+  background: linear-gradient(180deg, #f8fafc 0%, #f0f2f5 100%);
+}
+
+.empty-icon {
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.2);
+}
+
+.icon-large {
+  font-size: 56px;
+  color: #667eea;
+}
+
+.empty-chat h3 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  color: #374151;
+  font-weight: 500;
 }
 
 .empty-chat p {
-  margin-top: 16px;
+  margin: 0;
   font-size: 14px;
+  color: #9ca3af;
 }
 
 .loading-state {
@@ -641,5 +855,79 @@ function handleGroupDeleted(groupId) {
 
 .avatar-uploader .el-avatar:hover {
   transform: scale(1.05);
+}
+
+.pending-invitations {
+  background: #fffbe6;
+  border-bottom: 1px solid #e4e7ed;
+  padding: 12px 16px;
+}
+
+.invitation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.invitation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.invitation-item {
+  background: white;
+  border-radius: 8px;
+  padding: 12px;
+  border: 1px solid #f0f0f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.invitation-info {
+  margin-bottom: 10px;
+}
+
+.invitation-title {
+  font-weight: 500;
+  color: #303133;
+  font-size: 14px;
+}
+
+.invitation-subtitle {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 2px;
+}
+
+.invitation-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.invitation-actions .el-button {
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px 12px;
+}
+
+.session-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.session-list::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.session-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+}
+
+.session-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.2);
 }
 </style>

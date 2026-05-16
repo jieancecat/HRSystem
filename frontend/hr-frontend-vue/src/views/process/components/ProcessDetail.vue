@@ -10,10 +10,13 @@
       <template #header>
         <div class="card-header">
           <span class="card-title">基本信息</span>
-          <div class="card-actions" v-if="process.status === 1">
-            <!-- 只有审批中的流程才显示审批按钮 -->
-            <el-button type="success" size="small" @click="handleApprove">通过</el-button>
-            <el-button type="danger" size="small" @click="handleReject">拒绝</el-button>
+          <div class="card-actions">
+            <!-- 审批中的流程显示审批按钮 -->
+            <template v-if="process.status === 1 && isCurrentApprover">
+              <el-button type="success" size="small" @click="handleApprove">通过</el-button>
+              <el-button type="danger" size="small" @click="handleReject">拒绝</el-button>
+            </template>
+            <!-- 申请人可以撤回待提交或审批中的流程 -->
             <el-button
                 v-if="isMyApply && (process.status === 0 || process.status === 1)"
                 type="warning"
@@ -21,6 +24,15 @@
                 @click="handleCancel"
             >
               撤回
+            </el-button>
+            <!-- 已完成的流程可以归档 -->
+            <el-button
+                v-if="process.status === 2"
+                type="primary"
+                size="small"
+                @click="handleArchive"
+            >
+              归档
             </el-button>
           </div>
         </div>
@@ -255,7 +267,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['refresh', 'approve', 'reject', 'cancel'])
+const emit = defineEmits(['refresh', 'approve', 'reject', 'cancel', 'archive'])
 
 // 响应式数据
 const process = ref({})
@@ -286,6 +298,21 @@ const isMyApply = computed(() => {
     try {
       const userInfo = JSON.parse(userInfoStr)
       return process.value.applicantId === userInfo.id
+    } catch (e) {
+      console.error('解析用户信息失败:', e)
+      return false
+    }
+  }
+  return false
+})
+
+const isCurrentApprover = computed(() => {
+  // 从localStorage获取当前用户ID
+  const userInfoStr = localStorage.getItem('user_info')
+  if (userInfoStr) {
+    try {
+      const userInfo = JSON.parse(userInfoStr)
+      return process.value.currentApproverId === userInfo.id
     } catch (e) {
       console.error('解析用户信息失败:', e)
       return false
@@ -499,6 +526,20 @@ const handleCancel = async () => {
       type: 'warning'
     })
     emit('cancel', process.value)
+    emit('refresh')
+  } catch {
+    // 用户取消
+  }
+}
+
+const handleArchive = async () => {
+  try {
+    await ElMessageBox.confirm('确认归档此流程？归档后流程将被保存到历史记录。', '归档确认', {
+      confirmButtonText: '确认归档',
+      cancelButtonText: '取消',
+      type: 'info'
+    })
+    emit('archive', process.value)
     emit('refresh')
   } catch {
     // 用户取消

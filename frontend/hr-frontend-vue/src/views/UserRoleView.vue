@@ -33,9 +33,10 @@
             <span v-if="!row.roles || row.roles.length === 0">未分配角色</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" width="280">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="showAssignDialog(row)">分配角色</el-button>
+            <el-button type="danger" size="small" @click="deleteUser(row)" style="margin-left: 8px;">删除用户</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -72,7 +73,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { userApi, roleApi } from '@/api'
 import request from '@/utils/request'
 
@@ -158,6 +159,30 @@ const assignRoles = async () => {
     ElMessage.error('角色分配失败')
   } finally {
     assigning.value = false
+  }
+}
+
+// 删除用户
+const deleteUser = async (user) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除用户【${user.username}】吗？删除后将无法恢复！`,
+      '确认删除',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        dangerMode: true
+      }
+    )
+
+    await request.delete(`/user/delete/${user.id}`)
+    ElMessage.success('用户删除成功')
+    await searchUsers()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败: ' + (error.message || '未知错误'))
+    }
   }
 }
 

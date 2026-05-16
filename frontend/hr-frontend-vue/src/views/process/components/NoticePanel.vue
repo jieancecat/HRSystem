@@ -168,11 +168,11 @@ const markAsRead = async (notice) => {
 }
 
 const handlePublish = () => {
-  router.push('/notice/publish')
+  router.push('/main/announcement')
 }
 
 const goToNoticeCenter = () => {
-  router.push('/notice/center')
+  router.push('/main/announcement')
 }
 
 // 生命周期

@@ -1,9 +1,6 @@
 <template>
   <div class="processed-list">
     <div class="list-header">
-      <el-button type="primary" @click="refresh" :loading="loading">
-        <el-icon><Refresh /></el-icon>刷新
-      </el-button>
       <div class="header-right">
         <el-input
             v-model="searchKeyword"
@@ -92,7 +89,7 @@
 </template>
 
 <script setup>
-import { defineProps, defineEmits, ref, computed, onMounted} from 'vue'
+import { defineProps, defineEmits, ref, computed, onMounted, watch} from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search, Clock, Document, Money, Timer, Setting } from '@element-plus/icons-vue'
 import { processApi } from '@/api/process'
@@ -122,29 +119,28 @@ const fetchData = async () => {
     const response = await processApi.getProcessed()
     console.log('已处理流程API返回:', response)
 
-    if (response && response.code === 200) {
-      // 尝试获取数据，处理不同的数据结构
-      let data = []
-
-      if (response.data && response.data.records) {
-        data = response.data.records
-      } else if (response.data && Array.isArray(response.data)) {
-        data = response.data
-      } else if (Array.isArray(response)) {
-        data = response
-      } else {
-        data = response.data || []
-      }
-
-      console.log('已处理流程数据:', data)
-      list.value = data
-    } else if (response && response.success) {
-      list.value = response.data || []
+    // response已经是后端返回的data部分（Page对象或数组）
+    if (response && response.records !== undefined) {
+      // 分页对象格式
+      list.value = response.records
+      console.log('已处理流程数据，记录数:', response.records.length)
+    } else if (Array.isArray(response)) {
+      // 数组格式
+      list.value = response
+      console.log('已处理流程数据，记录数:', response.length)
+    } else if (response && response.data && response.data.records !== undefined) {
+      // 完整Result格式（备用）
+      list.value = response.data.records
+      console.log('已处理流程数据，记录数:', response.data.records.length)
     } else {
-      console.log('response结构:', JSON.stringify(response, null, 2))
-      console.log('response对象详情:', response)
-      const errorMsg = response?.message || response?.msg || '获取数据失败'
-      ElMessage.error(errorMsg)
+      // 只有明确有错误时才显示错误消息
+      if (response && (response.message || response.msg)) {
+        const errorMsg = response.message || response.msg
+        ElMessage.error(errorMsg)
+      } else if (response && response.code !== undefined && response.code !== 200) {
+        const errorMsg = response.message || response.msg || '获取数据失败'
+        ElMessage.error(errorMsg)
+      }
       list.value = []
     }
   } catch (error) {
@@ -166,6 +162,13 @@ onMounted(() => {
     list.value = props.data
   }
 })
+
+// 监听 props.data 变化
+watch(() => props.data, (newData) => {
+  if (newData && Array.isArray(newData)) {
+    list.value = [...newData]
+  }
+}, { deep: true })
 
 // 暴露方法给父组件
 defineExpose({

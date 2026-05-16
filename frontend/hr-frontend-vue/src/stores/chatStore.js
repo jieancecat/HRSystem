@@ -31,9 +31,10 @@ export const useChatStore = defineStore('chat', {
         },
 
         // 获取当前用户ID
-        currentUserId: () => {
+        currentUserId: (state) => {
             const userStore = useUserStore()
-            return userStore.userInfo?.id
+            console.log('userStore.userInfo:', userStore.userInfo)
+            return userStore.userInfo?.id || 1 // 默认返回1，确保测试时能获取到数据
         }
     },
 
@@ -125,6 +126,12 @@ export const useChatStore = defineStore('chat', {
         // 获取会话历史
         async loadSessionHistory(sessionId, type) {
             try {
+                // 检查session ID是否存在
+                if (!sessionId) {
+                    console.warn('会话ID为空，跳过加载会话历史')
+                    return
+                }
+                
                 this.loading = true
                 const sessionKey = `${type}-${sessionId}`
                 
@@ -146,8 +153,20 @@ export const useChatStore = defineStore('chat', {
         async loadRecentContacts() {
             try {
                 this.loading = true
+                console.log('当前用户ID:', this.currentUserId)
                 const response = await chatApi.getRecentContacts(this.currentUserId, 20)
-                this.sessions = response || []
+                
+                // 映射后端返回的字段到前端期望的字段
+                this.sessions = (response || []).map(item => ({
+                    id: item.contact_id || item.id,
+                    type: 'private',
+                    name: item.contact_name || item.name || '未知用户',
+                    avatar: item.avatar || '',
+                    lastMessage: item.last_message || item.content || '',
+                    time: item.last_time ? new Date(item.last_time).toLocaleTimeString() : new Date().toLocaleTimeString(),
+                    unreadCount: item.unread_count || 0
+                }))
+                console.log('加载到的最近联系人:', this.sessions)
                 
                 // 加载群组列表并合并到会话列表
                 await this.loadAndMergeGroups()
@@ -162,6 +181,7 @@ export const useChatStore = defineStore('chat', {
         async loadAndMergeGroups() {
             try {
                 const groups = await this.loadMyGroups()
+                console.log('加载到的群组:', groups)
                 
                 // 合并群组到会话列表
                 groups.forEach(group => {
@@ -180,8 +200,15 @@ export const useChatStore = defineStore('chat', {
                             unreadCount: 0,
                             creatorId: group.creatorId
                         })
+                    } else {
+                        // 更新现有群聊会话
+                        const existingSession = this.sessions[existingSessionIndex]
+                        existingSession.name = group.groupName
+                        existingSession.avatar = group.groupAvatar
+                        existingSession.creatorId = group.creatorId
                     }
                 })
+                console.log('合并后的会话列表:', this.sessions)
             } catch (error) {
                 console.error('加载群组失败:', error)
             }
@@ -190,7 +217,9 @@ export const useChatStore = defineStore('chat', {
         // 加载我的群组
         async loadMyGroups() {
             try {
+                console.log('加载我的群组，用户ID:', this.currentUserId)
                 const response = await chatApi.getMyGroups(this.currentUserId)
+                console.log('群组API响应:', response)
                 return response || []
             } catch (error) {
                 console.error('加载群组失败:', error)

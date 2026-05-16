@@ -3,15 +3,17 @@
     <!-- 侧边栏 -->
     <div class="sidebar">
       <div class="logo">
-        <el-icon :size="24" color="#1890ff"><DataAnalysis /></el-icon>
+        <div class="logo-icon">
+          <el-icon :size="24" color="#fff"><DataAnalysis /></el-icon>
+        </div>
         <h2>HR Management</h2>
       </div>
       <el-menu
           :default-active="activeMenu"
           router
-          background-color="#ffffff"
-          text-color="#666666"
-          active-text-color="#1890ff"
+          background-color="#1a1a2e"
+          text-color="#a0aec0"
+          active-text-color="#fff"
           :unique-opened="true"
           class="sidebar-menu"
       >
@@ -55,16 +57,28 @@
         </div>
         <div class="right">
           <div class="navbar-actions">
-            <el-button type="text" :icon="Bell" class="navbar-btn" />
-            <el-button type="text" :icon="Setting" class="navbar-btn" />
+            <el-button 
+              type="text" 
+              :icon="Bell" 
+              class="navbar-btn notification-btn" 
+              @click="handleOpenNotifications"
+            >
+              <span v-if="unreadCount > 0" class="notification-badge">{{ unreadCount }}</span>
+            </el-button>
+            <el-button 
+              type="text" 
+              :icon="Setting" 
+              class="navbar-btn" 
+              @click="handleOpenSettings"
+            />
             <!-- AI助手按钮 -->
             <el-button 
               type="primary" 
               plain 
-              icon="el-icon-chat-dot-round" 
               @click="toggleAIAssistant"
               class="navbar-btn ai-assistant-btn"
             >
+              <el-icon><ChatDotRound /></el-icon>
               AI助手
             </el-button>
             <el-dropdown @command="handleCommand" class="user-dropdown">
@@ -79,19 +93,19 @@
                 <el-dropdown-menu class="dropdown-menu">
                   <el-dropdown-item command="profile" class="dropdown-item">
                     <el-icon :size="16"><User /></el-icon>
-                    <span>Profile</span>
+                    <span>个人中心</span>
                   </el-dropdown-item>
                   <el-dropdown-item command="settings" class="dropdown-item">
                     <el-icon :size="16"><Setting /></el-icon>
-                    <span>Settings</span>
+                    <span>系统设置</span>
+                  </el-dropdown-item>
+                  <el-dropdown-item command="changepwd" class="dropdown-item">
+                    <el-icon :size="16"><Key /></el-icon>
+                    <span>修改密码</span>
                   </el-dropdown-item>
                   <el-dropdown-item command="logout" class="dropdown-item" divided>
                     <el-icon :size="16"><SwitchButton /></el-icon>
-                    <span>Logout</span>
-                  </el-dropdown-item>
-                  <el-dropdown-item command="debug" class="dropdown-item" divided>
-                    <el-icon :size="16"><InfoFilled /></el-icon>
-                    <span>Debug Info</span>
+                    <span>退出登录</span>
                   </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -120,15 +134,123 @@
         @close="showAIAssistant = false"
       />
     </el-dialog>
+
+    <!-- 通知中心弹窗 -->
+    <el-dialog
+      v-model="showNotifications"
+      title="通知中心"
+      width="400px"
+      custom-class="notification-dialog"
+    >
+      <div class="notification-content">
+        <div v-if="notifications.length === 0" class="empty-notification">
+          <el-icon :size="48" color="#ccc"><Bell /></el-icon>
+          <p>暂无通知</p>
+        </div>
+        <div v-else class="notification-list">
+          <div 
+            v-for="(notification, index) in notifications" 
+            :key="index" 
+            class="notification-item"
+            :class="{ 'unread': !notification.read }"
+            @click="markAsRead(index)"
+          >
+            <div class="notification-icon">
+              <el-icon :size="20" :color="notification.type === 'success' ? '#10b981' : notification.type === 'warning' ? '#f59e0b' : '#6b7280'">
+                <component :is="notification.icon" />
+              </el-icon>
+            </div>
+            <div class="notification-info">
+              <p class="notification-title">{{ notification.title }}</p>
+              <p class="notification-time">{{ notification.time }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="markAllAsRead" v-if="unreadCount > 0">全部已读</el-button>
+        <el-button @click="showNotifications = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 设置弹窗 -->
+    <el-dialog
+      v-model="showSettings"
+      title="系统设置"
+      width="500px"
+      custom-class="settings-dialog"
+    >
+      <div class="settings-content">
+        <el-form :model="settingsForm" label-width="120px">
+          <el-form-item label="语言">
+            <el-select v-model="settingsForm.language" placeholder="请选择语言">
+              <el-option label="中文" value="zh-CN" />
+              <el-option label="English" value="en-US" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="主题">
+            <el-select v-model="settingsForm.theme" placeholder="请选择主题">
+              <el-option label="亮色模式" value="light" />
+              <el-option label="暗色模式" value="dark" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="字体大小">
+            <el-select v-model="settingsForm.fontSize" placeholder="请选择字体大小">
+              <el-option label="小号" value="small" />
+              <el-option label="默认" value="medium" />
+              <el-option label="大号" value="large" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="自动刷新">
+            <el-switch v-model="settingsForm.autoRefresh" />
+          </el-form-item>
+          <el-form-item label="声音提醒">
+            <el-switch v-model="settingsForm.soundEnabled" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="resetSettings">重置</el-button>
+        <el-button type="primary" @click="saveSettings">保存设置</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 修改密码弹窗 -->
+    <el-dialog
+      v-model="showChangePassword"
+      title="修改密码"
+      width="450px"
+      custom-class="changepwd-dialog"
+      @close="resetPasswordForm"
+    >
+      <div class="changepwd-content">
+        <el-form :model="passwordForm" label-width="100px">
+          <el-form-item label="原密码">
+            <el-input v-model="passwordForm.oldPassword" type="password" placeholder="请输入原密码" />
+          </el-form-item>
+          <el-form-item label="新密码">
+            <el-input v-model="passwordForm.newPassword" type="password" placeholder="请输入新密码（至少6位）" />
+          </el-form-item>
+          <el-form-item label="确认密码">
+            <el-input v-model="passwordForm.confirmPassword" type="password" placeholder="请再次输入新密码" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="showChangePassword = false">取消</el-button>
+        <el-button type="primary" @click="changePassword">确认修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted ,watch} from 'vue'
+import { ref, computed, onMounted, watch, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/userStore'
 import AIAssistant from '@/components/AIAssistant.vue'
+import request from '@/utils/request'
 import {
   Odometer,
   User,
@@ -138,70 +260,204 @@ import {
   DataAnalysis,
   InfoFilled,
   ArrowDown,
-  Menu as MenuIcon, // 菜单图标
-  Key, ChatLineRound, // 钥匙图标
-  Bell, // 通知图标
-  Setting, // 设置图标
-  SwitchButton // 切换图标
-} from '@element-plus/icons-vue' // 导入调试图标
+  Menu as MenuIcon,
+  Key, 
+  ChatLineRound,
+  ChatDotRound,
+  Bell,
+  Setting,
+  SwitchButton,
+  HomeFilled,
+  Check,
+  Refresh,
+  FolderOpened,
+  Wallet,
+  Clock,
+  Calendar
+} from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
 const userInfo = ref({})
-const showDebugInfo = ref(false) // 控制调试信息显示
+const showDebugInfo = ref(false)
 const showDebug = ref(false)
-const showAIAssistant = ref(false) // 控制AI助手弹窗显示
+const showAIAssistant = ref(false)
+const showNotifications = ref(false)
+const showSettings = ref(false)
+const showChangePassword = ref(false)
 
-// 获取当前用户信息
+const notifications = ref([])
+const unreadCount = ref(0)
+
+const settingsForm = reactive({
+  language: 'zh-CN',
+  theme: 'light',
+  fontSize: 'medium',
+  autoRefresh: true,
+  soundEnabled: false
+})
+
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const formatTime = (dateStr) => {
+  if (!dateStr) return ''
+  const date = new Date(dateStr)
+  const now = new Date()
+  const diff = now.getTime() - date.getTime()
+  
+  const minutes = Math.floor(diff / 60000)
+  const hours = Math.floor(diff / 3600000)
+  const days = Math.floor(diff / 86400000)
+  
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return `${minutes}分钟前`
+  if (hours < 24) return `${hours}小时前`
+  if (days < 7) return `${days}天前`
+  
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+const getNotificationIcon = (type) => {
+  switch (type) {
+    case 'success': return Check
+    case 'warning': return Refresh
+    default: return FolderOpened
+  }
+}
+
+const loadNotifications = async () => {
+  try {
+    const response = await request.get('/notification/list')
+    if (response && response.list) {
+      notifications.value = response.list.map(item => ({
+        id: item.id,
+        title: item.title,
+        content: item.content,
+        type: item.type || 'info',
+        icon: getNotificationIcon(item.type),
+        time: formatTime(item.createTime),
+        read: item.readStatus === 1
+      }))
+      unreadCount.value = response.unreadCount || 0
+    }
+  } catch (error) {
+    console.error('获取通知列表失败:', error)
+    notifications.value = [
+      { id: 1, title: '系统欢迎', type: 'info', icon: FolderOpened, time: '刚刚', read: false },
+      { id: 2, title: '新功能发布', type: 'success', icon: Check, time: '5分钟前', read: true },
+    ]
+    unreadCount.value = 1
+  }
+}
+
+const markAsRead = async (index) => {
+  const notification = notifications.value[index]
+  if (!notification.read) {
+    try {
+      await request.put(`/notification/${notification.id}/read`)
+      notification.read = true
+      if (unreadCount.value > 0) {
+        unreadCount.value--
+      }
+    } catch (error) {
+      console.error('标记已读失败:', error)
+    }
+  }
+}
+
+const markAllAsRead = async () => {
+  try {
+    await request.put('/notification/all/read')
+    notifications.value.forEach(n => n.read = true)
+    unreadCount.value = 0
+    ElMessage.success('已全部标记为已读')
+  } catch (error) {
+    console.error('全部标记已读失败:', error)
+    ElMessage.error('操作失败')
+  }
+}
+
+const loadSettings = async () => {
+  try {
+    const response = await request.get('/user/setting/get')
+    if (response) {
+      settingsForm.language = response.language || 'zh-CN'
+      settingsForm.theme = response.theme || 'light'
+      settingsForm.fontSize = response.fontSize || 'medium'
+      settingsForm.autoRefresh = response.autoRefresh !== undefined ? response.autoRefresh : true
+      settingsForm.soundEnabled = response.soundEnabled !== undefined ? response.soundEnabled : false
+    }
+  } catch (error) {
+    console.error('获取用户设置失败:', error)
+  }
+}
+
+const saveSettings = async () => {
+  try {
+    await request.put('/user/setting/save', { ...settingsForm })
+    ElMessage.success('设置已保存')
+    showSettings.value = false
+  } catch (error) {
+    console.error('保存设置失败:', error)
+    ElMessage.error('保存失败')
+  }
+}
+
+const resetSettings = async () => {
+  try {
+    await request.put('/user/setting/reset')
+    settingsForm.language = 'zh-CN'
+    settingsForm.theme = 'light'
+    settingsForm.fontSize = 'medium'
+    settingsForm.autoRefresh = true
+    settingsForm.soundEnabled = false
+    ElMessage.success('已重置为默认设置')
+  } catch (error) {
+    console.error('重置设置失败:', error)
+    ElMessage.error('重置失败')
+  }
+}
+
+const handleOpenNotifications = async () => {
+  await loadNotifications()
+  showNotifications.value = true
+}
+
+const handleOpenSettings = async () => {
+  await loadSettings()
+  showSettings.value = true
+}
+
 const currentUser = computed(() => {
   return userStore.userInfo || {}
 })
 
 watch(() => route.path, (newPath) => {
   if (newPath === '/main') {
-    // 获取用户信息
-    const userInfoStr = localStorage.getItem('user_info')
-    const permsStr = localStorage.getItem('user_perms')
-
-    if (userInfoStr && permsStr) {
-      try {
-        const userInfo = JSON.parse(userInfoStr)
-        const permissions = JSON.parse(permsStr)
-
-        // 检查是否有dashboard权限
-        const hasDashboardPerm = permissions.includes('dashboard:view')
-
-        // 根据权限重定向
-        if (hasDashboardPerm) {
-          router.replace('/main/dashboard')
-        } else {
-          // 寻找第一个有权限的菜单
-          const availableMenus = filteredMenus.value
-          if (availableMenus.length > 0) {
-            router.replace(availableMenus[0].index)
-          } else {
-            router.replace('/main/profile') // 默认重定向到个人中心
-          }
-        }
-      } catch (error) {
-        console.error('解析用户信息失败:', error)
-        router.replace('/main/dashboard') // 发生错误时使用默认
-      }
-    }
+    router.replace('/main/')
   }
 }, { immediate: true })
 
-// 计算属性：根据权限过滤菜单
 const filteredMenus = computed(() => {
   const allMenus = [
+    {
+      index: '/main/',
+      icon: HomeFilled,
+      title: '首页',
+      requiredPermissions: []
+    },
     {
       index: '/main/dashboard',
       icon: Odometer,
       title: '数据看板',
       requiredPermissions: ['dashboard:view'],
-      hiddenForRoles: ['employee'] // 增加角色限制
+      hiddenForRoles: ['employee', 'manager']
     },
     {
       index: '/main/user',
@@ -222,6 +478,30 @@ const filteredMenus = computed(() => {
       requiredPermissions: ['file:view']
     },
     {
+      index: '/main/announcement',
+      icon: Document,
+      title: '公告通知',
+      requiredPermissions: []
+    },
+    {
+      index: '/main/salary',
+      icon: Wallet,
+      title: '薪资查询',
+      requiredPermissions: ['salary:view']
+    },
+    {
+      index: '/main/attendance',
+      icon: Clock,
+      title: '考勤管理',
+      requiredPermissions: ['attendance:view']
+    },
+    {
+      index: '/main/leave',
+      icon: Calendar,
+      title: '假期管理',
+      requiredPermissions: ['leave:view']
+    },
+    {
       index: '/main/process',
       icon: Document,
       title: '流程审批',
@@ -239,35 +519,29 @@ const filteredMenus = computed(() => {
       title: '数据看板(增强)',
       requiredPermissions: ['dashboard:view', 'dashboard:analysis']
     },
-    // 新增菜单项（对应路由配置）
     {
       index: '/main/role',
-      icon: 'User',
+      icon: User,
       title: '角色管理',
       requiredPermissions: ['role:view']
     },
     {
       index: '/main/user-role',
-      icon: 'User',
+      icon: User,
       title: '用户角色分配',
       requiredPermissions: ['user:edit']
     },
-    // 新增聊天菜单项
     {
       index: '/main/chat',
-      icon: ChatLineRound, // 需要导入这个图标
+      icon: ChatLineRound,
       title: '内部沟通',
       requiredPermissions: ['chat:view']
     }
   ]
 
-  // 过滤菜单：用户有所有需要的权限才显示
   return allMenus.filter(menu => {
-
-    // 首先检查角色限制
     if (menu.hiddenForRoles && menu.hiddenForRoles.length > 0) {
       const userStore = useUserStore()
-      // 如果用户有被限制的角色，则不显示
       const hasHiddenRole = menu.hiddenForRoles.some(role => {
         if (role === 'employee' && userStore.isEmployee) return true
         if (role === 'manager' && userStore.isManager) return true
@@ -276,7 +550,6 @@ const filteredMenus = computed(() => {
       })
 
       if (hasHiddenRole) {
-        console.log(`菜单 ${menu.title} 对用户角色隐藏`)
         return false
       }
     }
@@ -285,14 +558,12 @@ const filteredMenus = computed(() => {
       return true
     }
 
-    // 检查是否拥有所有需要的权限
     return menu.requiredPermissions.every(perm => userStore.hasPermission(perm))
   })
 })
 
 const activeMenu = computed(() => route.path)
 
-// 计算用户角色名称
 const userRoleNames = computed(() => {
   if (!userStore.roles || userStore.roles.length === 0) {
     return '无角色'
@@ -300,7 +571,6 @@ const userRoleNames = computed(() => {
   return userStore.roles.map(role => role.roleName || role.role_name || role.roleKey).join(', ')
 })
 
-// 检查权限的辅助方法
 const hasPermission = (permissions) => {
   return userStore.hasPermission(permissions)
 }
@@ -315,18 +585,59 @@ const handleCommand = (command) => {
       userStore.logout()
       router.push('/login')
     })
-  } else if (command === 'debug') {
-    showDebugInfo.value = !showDebugInfo.value
-    showDebugInfoDetails()
+  } else if (command === 'profile') {
+    router.push('/main/profile')
+  } else if (command === 'settings') {
+    handleOpenSettings()
+  } else if (command === 'changepwd') {
+    showChangePassword.value = true
   }
 }
 
-// 切换AI助手弹窗显示
+const resetPasswordForm = () => {
+  passwordForm.oldPassword = ''
+  passwordForm.newPassword = ''
+  passwordForm.confirmPassword = ''
+}
+
+const changePassword = async () => {
+  if (!passwordForm.oldPassword) {
+    ElMessage.warning('请输入原密码')
+    return
+  }
+  if (!passwordForm.newPassword) {
+    ElMessage.warning('请输入新密码')
+    return
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    ElMessage.warning('两次输入的密码不一致')
+    return
+  }
+  if (passwordForm.newPassword.length < 6) {
+    ElMessage.warning('新密码长度不能少于6位')
+    return
+  }
+
+  try {
+    await request.put('/user/password', {
+      oldPassword: passwordForm.oldPassword,
+      newPassword: passwordForm.newPassword
+    })
+    ElMessage.success('密码修改成功，请重新登录')
+    showChangePassword.value = false
+    resetPasswordForm()
+    userStore.logout()
+    router.push('/login')
+  } catch (error) {
+    console.error('修改密码失败:', error)
+    ElMessage.error('修改密码失败：' + (error.message || '原密码不正确'))
+  }
+}
+
 const toggleAIAssistant = () => {
   showAIAssistant.value = !showAIAssistant.value
 }
 
-// 显示调试信息
 const showDebugInfoDetails = () => {
   console.log('=== 用户调试信息 ===')
   console.log('用户信息:', userStore.userInfo)
@@ -334,7 +645,6 @@ const showDebugInfoDetails = () => {
   console.log('用户角色:', userStore.roles)
   console.log('用户权限:', userStore.permissions)
 
-  // 检查关键权限
   const keyPerms = ['user:view', 'dept:view', 'dashboard:view', 'process:view', 'file:view', 'profile:view']
   console.log('关键权限检查:')
   keyPerms.forEach(perm => {
@@ -345,7 +655,6 @@ const showDebugInfoDetails = () => {
 }
 
 onMounted(() => {
-  // 从本地存储加载用户信息
   const userStr = localStorage.getItem('user_info')
   if (userStr) {
     try {
@@ -355,7 +664,6 @@ onMounted(() => {
     }
   }
 
-  // 调试：自动显示用户权限信息
   setTimeout(() => {
     console.log('当前用户权限检查:')
     console.log('用户ID:', userInfo.value.id)
@@ -385,24 +693,37 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 企业级设计风格 */
 .layout-container {
   display: flex;
   height: 100vh;
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
 }
 
 .sidebar {
   width: 240px;
-  background-color: #ffffff;
+  background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
   flex-shrink: 0;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.08);
-  border-right: 1px solid #e8e8e8;
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.15);
   transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+  pointer-events: none;
 }
 
 .sidebar:hover {
-  box-shadow: 0 0 30px rgba(0, 0, 0, 0.12);
+  box-shadow: 6px 0 30px rgba(0, 0, 0, 0.2);
 }
 
 .logo {
@@ -411,9 +732,21 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #1a1a1a;
-  border-bottom: 1px solid #f0f0f0;
+  color: #fff;
   padding: 0 24px;
+  position: relative;
+  z-index: 1;
+}
+
+.logo-icon {
+  width: 40px;
+  height: 40px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
 }
 
 .logo h2 {
@@ -426,29 +759,52 @@ onMounted(() => {
 .sidebar-menu {
   border-right: none;
   padding: 16px 0;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.sidebar-menu::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-menu::-webkit-scrollbar-thumb {
+  background: rgba(102, 126, 234, 0.3);
+  border-radius: 2px;
+}
+
+.sidebar-menu::-webkit-scrollbar-thumb:hover {
+  background: rgba(102, 126, 234, 0.5);
 }
 
 .menu-item {
   margin: 8px 16px;
-  border-radius: 8px;
+  border-radius: 10px;
   transition: all 0.3s ease;
 }
 
 .menu-item:hover {
-  background-color: rgba(24, 144, 255, 0.05) !important;
+  background: rgba(102, 126, 234, 0.15) !important;
+  transform: translateX(4px);
 }
 
 .menu-item.is-active {
-  background-color: rgba(24, 144, 255, 0.1) !important;
+  background: linear-gradient(135deg, rgba(102, 126, 234, 0.3) 0%, rgba(118, 75, 162, 0.3) 100%) !important;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
 }
 
 .menu-icon {
-  color: #999;
-  transition: color 0.3s ease;
+  color: #718096;
+  transition: all 0.3s ease;
 }
 
 .menu-item.is-active .menu-icon {
-  color: #1890ff;
+  color: #fff;
 }
 
 .menu-text {
@@ -471,14 +827,14 @@ onMounted(() => {
 
 .navbar {
   height: 70px;
-  background: rgba(255, 255, 255, 0.95);
-  border-bottom: 1px solid #e8e8e8;
+  background: rgba(255, 255, 255, 0.98);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
   padding: 0 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(20px);
 }
 
 .breadcrumb {
@@ -491,7 +847,7 @@ onMounted(() => {
 }
 
 .breadcrumb-item:last-child {
-  color: #1890ff;
+  color: #667eea;
   font-weight: 600;
 }
 
@@ -505,25 +861,51 @@ onMounted(() => {
   font-size: 18px;
   color: #666;
   transition: all 0.3s ease;
+  position: relative;
 }
 
 .navbar-btn:hover {
-  color: #1890ff;
+  color: #667eea;
   transform: translateY(-2px);
+}
+
+.notification-btn {
+  position: relative;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
 }
 
 .ai-assistant-btn {
   font-size: 14px;
   transition: all 0.3s ease;
+  border-color: #667eea;
+  color: #667eea;
 }
 
 .ai-assistant-btn:hover {
+  background: #667eea;
+  color: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3);
 }
 
 .ai-assistant-dialog {
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -536,6 +918,92 @@ onMounted(() => {
   margin: 0;
 }
 
+.notification-dialog .el-dialog__body {
+  padding: 16px 24px;
+}
+
+.notification-content {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.empty-notification {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+  color: #9ca3af;
+}
+
+.empty-notification p {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notification-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: #f9fafb;
+}
+
+.notification-item:hover {
+  background: #f3f4f6;
+}
+
+.notification-item.unread {
+  background: #eff6ff;
+  border-left: 3px solid #667eea;
+}
+
+.notification-icon {
+  flex-shrink: 0;
+}
+
+.notification-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2937;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-time {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.settings-dialog .el-dialog__body {
+  padding: 16px 24px;
+}
+
+.settings-content {
+  padding: 16px 0;
+}
+
+.settings-content .el-form-item {
+  margin-bottom: 16px;
+}
+
 .user-dropdown {
   cursor: pointer;
 }
@@ -545,21 +1013,21 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  border-radius: 20px;
+  border-radius: 24px;
   transition: all 0.3s ease;
 }
 
 .user-info:hover {
-  background-color: rgba(24, 144, 255, 0.05);
+  background: rgba(102, 126, 234, 0.1);
 }
 
 .user-avatar {
-  border: 2px solid #f0f0f0;
+  border: 2px solid #e8e8e8;
   transition: all 0.3s ease;
 }
 
 .user-info:hover .user-avatar {
-  border-color: #1890ff;
+  border-color: #667eea;
   transform: scale(1.05);
 }
 
@@ -570,10 +1038,11 @@ onMounted(() => {
 }
 
 .dropdown-menu {
-  border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   border: none;
   overflow: hidden;
+  background: #fff;
 }
 
 .dropdown-item {
@@ -585,7 +1054,7 @@ onMounted(() => {
 }
 
 .dropdown-item:hover {
-  background-color: rgba(24, 144, 255, 0.05);
+  background: rgba(102, 126, 234, 0.08);
 }
 
 .app-main {
@@ -595,7 +1064,6 @@ onMounted(() => {
   overflow: auto;
 }
 
-/* 自定义滚动条 */
 .app-main::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -616,7 +1084,6 @@ onMounted(() => {
   background: rgba(0, 0, 0, 0.3);
 }
 
-/* 响应式设计 */
 @media (max-width: 1200px) {
   .sidebar {
     width: 200px;

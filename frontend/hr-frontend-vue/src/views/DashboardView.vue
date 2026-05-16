@@ -726,6 +726,16 @@ const refreshData = () => {
 // 处理日期变化
 const handleDateChange = (val) => {
   console.log('日期范围变化:', val)
+  if (val && val.length === 2) {
+    refreshData()
+    ElMessage.info(`已筛选 ${formatDate(val[0])} 至 ${formatDate(val[1])} 的数据`)
+  }
+}
+
+const formatDate = (date) => {
+  if (!date) return ''
+  const d = new Date(date)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 // 监听图表类型变化
@@ -784,20 +794,26 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .dashboard {
-  padding: 20px;
+  padding: 24px;
+  min-height: calc(100vh - 94px);
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
 }
 
 .dashboard-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
 }
 
 .dashboard-header h2 {
   margin: 0;
-  color: #303133;
-  font-size: 24px;
+  color: #1f2937;
+  font-size: 20px;
   font-weight: 600;
 }
 
@@ -807,12 +823,35 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.header-actions .el-button {
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.header-actions .el-button--primary {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+}
+
+.header-actions .el-button--primary:hover {
+  background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+}
+
 .loading-container {
   margin-top: 20px;
 }
 
 .stat-card {
   margin-bottom: 20px;
+  border-radius: 16px;
+  border: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
 .stat-content {
@@ -821,9 +860,9 @@ onBeforeUnmount(() => {
 }
 
 .stat-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -836,38 +875,38 @@ onBeforeUnmount(() => {
 
 .stat-title {
   font-size: 14px;
-  color: #606266;
+  color: #6b7280;
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 700;
-  color: #303133;
-  margin-bottom: 4px;
-  line-height: 1;
+  color: #1f2937;
+  margin-bottom: 6px;
+  line-height: 1.1;
 }
 
 .stat-sub {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: #9ca3af;
 }
 
 .stat-trend {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: #9ca3af;
 }
 
 .trend-up {
-  color: #f56c6c;
+  color: #ef4444;
 }
 
 .trend-down {
-  color: #67c23a;
+  color: #10b981;
 }
 
 .trend-flat {
-  color: #909399;
+  color: #9ca3af;
 }
 
 .chart-header {
@@ -876,27 +915,88 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-/* 确保图表容器有固定高度 */
+.chart-header span {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.el-card {
+  border-radius: 16px;
+  border: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+}
+
+.el-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+
+.el-card :deep(.el-card__header) {
+  border-bottom: none;
+  padding: 20px 20px 12px;
+}
+
 .el-card :deep(.el-card__body) {
   padding: 20px;
 }
 
-/* 图表容器样式 */
 .el-card :deep(.el-card__body > div[style*="height"]) {
   min-height: 300px;
 }
 
-/* 响应式设计 */
+.el-table {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.el-table :deep(.el-table__header-wrapper) {
+  background: #f9fafb;
+}
+
+.el-table :deep(.el-table__header-row) {
+  background: #f9fafb;
+}
+
+.el-table :deep(.el-table__header-row th) {
+  color: #6b7280;
+  font-weight: 600;
+  border-bottom: none;
+  padding: 16px;
+}
+
+.el-table :deep(.el-table__body-row) {
+  transition: background-color 0.2s ease;
+}
+
+.el-table :deep(.el-table__body-row:hover) {
+  background: rgba(102, 126, 234, 0.05);
+}
+
+.el-table :deep(.el-table__body-row td) {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
 @media (max-width: 768px) {
+  .dashboard {
+    padding: 16px;
+  }
+
   .dashboard-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
+    padding: 16px;
+  }
+
+  .dashboard-header h2 {
+    font-size: 18px;
   }
 
   .header-actions {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .stat-content {
@@ -909,7 +1009,10 @@ onBeforeUnmount(() => {
     margin-bottom: 12px;
   }
 
-  /* 移动端调整图表容器 */
+  .stat-value {
+    font-size: 28px;
+  }
+
   .el-card :deep(.el-card__body > div[style*="height"]) {
     min-height: 250px;
   }

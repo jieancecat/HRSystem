@@ -9,16 +9,16 @@ export const chatApi = {
     },
 
     // 获取单聊历史记录
-    getPrivateHistory(userId, contactId, limit = 50) {
+    getPrivateHistory(userId, contactId, page = 1, pageSize = 50, beforeId = null) {
         return request.get(`/chat/history/${contactId}`, {
-            params: { userId, limit }
+            params: { userId, page, pageSize, beforeId }
         })
     },
 
     // 获取群聊历史记录
-    getGroupHistory(groupId, limit = 50) {
+    getGroupHistory(groupId, page = 1, pageSize = 50, beforeId = null) {
         return request.get(`/chat/group/${groupId}/history`, {
-            params: { limit }
+            params: { page, pageSize, beforeId }
         })
     },
 
@@ -72,21 +72,65 @@ export const chatApi = {
         console.log('用户ID:', userId)
         console.log('请求URL:', `/chat/group/${groupId}`)
         console.log('请求参数:', { params: { userId } })
-        console.log('request 对象:', request)
-        console.log('request.delete 方法:', request.delete)
         
-        const promise = request.delete(`/chat/group/${groupId}`, {
+        return request.delete(`/chat/group/${groupId}`, {
             params: { userId }
         })
-        
-        console.log('返回的promise:', promise)
-        
-        promise.then(response => {
-            console.log('删除群聊请求成功:', response)
-        }).catch(error => {
-            console.error('删除群聊请求失败:', error)
+    },
+
+    // 添加群成员
+    addGroupMember(groupId, userId, memberId) {
+        return request.post(`/chat/group/${groupId}/add-member`, null, {
+            params: { userId, memberId }
         })
-        
-        return promise
+    },
+
+    // 移除群成员
+    removeGroupMember(groupId, userId, memberId) {
+        return request.delete(`/chat/group/${groupId}/remove-member`, {
+            params: { userId, memberId }
+        })
+    },
+
+    // 撤回消息
+    recallMessage(messageId, userId) {
+        return request.post(`/chat/message/${messageId}/recall`, null, {
+            params: { userId }
+        })
+    },
+
+    // 邀请群成员
+    inviteGroupMember(groupId, inviterId, inviteeId) {
+        return request.post(`/chat/group/${groupId}/invite`, null, {
+            params: { inviterId, inviteeId }
+        })
+    },
+
+    // 接受群邀请
+    acceptGroupInvitation(invitationId, userId) {
+        return request.post(`/chat/invitation/${invitationId}/accept`, null, {
+            params: { userId }
+        })
+    },
+
+    // 拒绝群邀请
+    rejectGroupInvitation(invitationId, userId) {
+        return request.post(`/chat/invitation/${invitationId}/reject`, null, {
+            params: { userId }
+        })
+    },
+
+    // 获取用户的待处理邀请
+    getPendingInvitations(userId) {
+        return request.get('/chat/invitations/pending', {
+            params: { userId }
+        })
+    },
+
+    // 获取群聊的待处理邀请
+    getGroupPendingInvitations(groupId, userId) {
+        return request.get(`/chat/group/${groupId}/invitations`, {
+            params: { userId }
+        })
     }
 }

@@ -28,9 +28,10 @@ export const useUserStore = defineStore('user', {
             }
 
             return state.roles.some(role => {
-                return role.roleKey === 'admin' ||
-                    role.role_name === '超级管理员' ||
-                    role.roleName === '超级管理员';
+                // 支持字符串格式和对象格式的角色
+                const roleKey = typeof role === 'string' ? role : (role.roleKey || role.role_key || role.roleName || role.role_name);
+                return roleKey === 'admin' ||
+                    roleKey === '超级管理员';
             });
         },
         //isManager: (state) => state.roles.some(role => role.roleKey === 'manager'),
@@ -40,9 +41,10 @@ export const useUserStore = defineStore('user', {
             }
 
             return state.roles.some(role => {
-                return role.roleKey === 'manager' ||
-                    role.role_name === '部门经理' ||
-                    role.roleName === '部门经理';
+                // 支持字符串格式和对象格式的角色
+                const roleKey = typeof role === 'string' ? role : (role.roleKey || role.role_key || role.roleName || role.role_name);
+                return roleKey === 'manager' ||
+                    roleKey === '部门经理';
             });
         },
         //isEmployee: (state) => state.roles.some(role => role.roleKey === 'employee'),

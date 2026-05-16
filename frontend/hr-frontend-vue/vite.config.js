@@ -23,9 +23,7 @@ export default defineConfig({
                 target: 'http://localhost:8080',
                 changeOrigin: true,
                 secure: false
-                // rewrite: (path) => path // 不需要重写，保持原样
-                // 如果你的后端接口路径也是 /api 开头，直接代理即可
-                // 如果后端没有 /api 前缀，需要去掉：rewrite: (path) => path.replace(/^\/api/, '')
+                // 保留/api前缀，因为后端接口的上下文路径是/api
             },
             '/ws': {
                 target: 'ws://localhost:8080',

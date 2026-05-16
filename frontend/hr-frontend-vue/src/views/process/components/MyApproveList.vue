@@ -1,9 +1,6 @@
 <template>
   <div class="my-approve-list">
     <div class="list-header">
-      <el-button type="primary" @click="refresh" :loading="loading">
-        <el-icon><Refresh /></el-icon>刷新
-      </el-button>
       <div class="header-right">
         <el-input
             v-model="searchKeyword"
@@ -70,7 +67,7 @@
 </template>
 
 <script setup>
-import { defineProps, defineEmits, ref, computed, onMounted} from 'vue'
+import { defineProps, defineEmits, ref, computed, onMounted, watch} from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { processApi } from '@/api/process'
@@ -110,6 +107,12 @@ const fetchData = async () => {
 onMounted(() => {
   fetchData()
 })
+
+watch(() => props.data, (newData) => {
+  if (newData && Array.isArray(newData)) {
+    list.value = [...newData]
+  }
+}, { deep: true })
 
 defineExpose({
   refresh: fetchData
@@ -164,25 +167,26 @@ const handleApprove = (process) => {
   ElMessageBox.prompt('请输入审批意见', '审批通过', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
-    inputPlaceholder: '审批意见(可选)'  // 修复：使用英文半角括号
-  }).then(({ value }) => {
-    // 修复：使用正确的参数格式
-    processApi.approve({
-      processId: process.id,
-      result: 1, // 1表示通过
-      comment: value || ''
-    }).then(response => {
-      if (response && (response.code === 200 || response.success)) {
+    inputPlaceholder: '审批意见(可选)'
+  }).then(async ({ value }) => {
+    try {
+      const response = await processApi.approve({
+        processId: process.id,
+        result: 1,
+        comment: value || ''
+      })
+      
+      if (response) {
         ElMessage.success(response.message || '审批通过')
-        fetchData()
+        await fetchData()
         emit('refresh')
       } else {
         ElMessage.error(response?.message || '审批失败')
       }
-    }).catch(error => {
+    } catch (error) {
       console.error('审批失败:', error)
       ElMessage.error('审批失败: ' + (error.message || '未知错误'))
-    })
+    }
   })
 }
 
@@ -191,29 +195,30 @@ const handleReject = (process) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     inputPlaceholder: '拒绝原因'
-  }).then(({ value }) => {
+  }).then(async ({ value }) => {
     if (!value) {
       ElMessage.error('请填写拒绝原因')
       return
     }
 
-    // 修复：使用正确的参数格式
-    processApi.approve({
-      processId: process.id,
-      result: 2, // 2表示拒绝
-      comment: value
-    }).then(response => {
-      if (response && (response.code === 200 || response.success)) {
+    try {
+      const response = await processApi.approve({
+        processId: process.id,
+        result: 2,
+        comment: value
+      })
+      
+      if (response) {
         ElMessage.success(response.message || '已拒绝')
-        fetchData()
+        await fetchData()
         emit('refresh')
       } else {
         ElMessage.error(response?.message || '操作失败')
       }
-    }).catch(error => {
+    } catch (error) {
       console.error('拒绝失败:', error)
       ElMessage.error('操作失败: ' + (error.message || '未知错误'))
-    })
+    }
   })
 }
 

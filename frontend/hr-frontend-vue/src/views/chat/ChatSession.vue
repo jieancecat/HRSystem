@@ -18,15 +18,21 @@
         </div>
       </div>
       <div class="header-right">
-        <el-button type="text" icon="el-icon-phone" title="语音通话" v-if="!isGroup" />
-        <el-button type="text" icon="el-icon-video-camera" title="视频通话" v-if="!isGroup" />
+        <el-button type="text" title="语音通话" v-if="!isGroup" class="header-btn">
+          <el-icon><Phone /></el-icon>
+        </el-button>
+        <el-button type="text" title="视频通话" v-if="!isGroup" class="header-btn">
+          <el-icon><VideoCamera /></el-icon>
+        </el-button>
         <el-dropdown trigger="click" @command="handleHeaderCommand">
-          <el-button type="text" icon="el-icon-more" />
+          <el-button type="text" class="header-btn">
+            <el-icon><More /></el-icon>
+          </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="search">查找聊天记录</el-dropdown-item>
-              <el-dropdown-item command="members" v-if="isGroup">查看群成员</el-dropdown-item>
-              <el-dropdown-item command="info">聊天信息</el-dropdown-item>
+              <el-dropdown-item command="search"><el-icon><Search /></el-icon>查找聊天记录</el-dropdown-item>
+              <el-dropdown-item command="members" v-if="isGroup"><el-icon><UserFilled /></el-icon>查看群成员</el-dropdown-item>
+              <el-dropdown-item command="info"><el-icon><Setting /></el-icon>聊天信息</el-dropdown-item>
               <el-dropdown-item divided command="clear">清空聊天记录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -180,7 +186,19 @@
 
         <div class="panel-content" v-if="isGroup">
           <div class="panel-actions" v-if="isGroupCreator">
-            <el-button type="danger" size="small" @click="handleDeleteGroup">
+            <el-button 
+                class="invite-btn" 
+                size="small" 
+                @click="showAddMemberDialog"
+            >
+              <el-icon><User /></el-icon>
+              邀请成员
+            </el-button>
+            <el-button 
+                class="delete-group-btn" 
+                size="small" 
+                @click="handleDeleteGroup"
+            >
               <el-icon><Delete /></el-icon>
               删除群聊
             </el-button>
@@ -199,8 +217,19 @@
                 <div class="member-name">{{ member.name }}</div>
                 <div class="member-dept">{{ member.deptName || '未设置部门' }}</div>
               </div>
-              <el-tag v-if="member.id === session.creatorId" size="small" type="info">群主</el-tag>
-              <el-tag v-else-if="isOnline(member.id)" size="small" type="success">在线</el-tag>
+              <div class="member-actions">
+                <el-tag class="member-tag" v-if="member.id === session.creatorId" size="small" type="info">群主</el-tag>
+                <el-tag class="member-tag" v-else-if="isOnline(member.id)" size="small" type="success">在线</el-tag>
+                <el-button 
+                    v-if="isGroupCreator && member.id !== session.creatorId" 
+                    class="remove-member-btn"
+                    size="small" 
+                    @click.stop="handleRemoveMember(member.id)"
+                    title="移除成员"
+                >
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </div>
             </div>
           </div>
         </div>
@@ -229,16 +258,29 @@
           <span class="reply-label">回复 {{ getUserName(replyingTo.senderId) }}：</span>
           <span class="reply-text">{{ truncateText(replyingTo.content, 50) }}</span>
         </div>
-        <el-button type="text" icon="el-icon-close" @click="cancelReply" />
+        <el-button type="text" class="reply-close-btn" @click="cancelReply">
+          <el-icon><Close /></el-icon>
+        </el-button>
       </div>
 
       <!-- 输入工具栏 -->
       <div class="input-toolbar">
-        <el-button-group>
-          <el-button type="text" icon="el-icon-picture" @click="showEmojiPicker = !showEmojiPicker" />
-          <el-button type="text" icon="el-icon-folder-add" @click="triggerFileUpload" />
-          <el-button type="text" icon="el-icon-user" @click="showMentionList" v-if="isGroup" />
-          <el-button type="text" icon="el-icon-s-grid" @click="toggleSidePanel" />
+        <el-button-group class="toolbar-group">
+          <el-button type="text" class="toolbar-btn" title="表情" @click="showEmojiPicker = !showEmojiPicker">
+            <el-icon><ChatDotRound /></el-icon>
+          </el-button>
+          <el-button type="text" class="toolbar-btn" title="图片" @click="triggerFileUpload">
+            <el-icon><Picture /></el-icon>
+          </el-button>
+          <el-button type="text" class="toolbar-btn" title="文件" @click="triggerFileUpload">
+            <el-icon><Paperclip /></el-icon>
+          </el-button>
+          <el-button type="text" class="toolbar-btn" title="@提及" @click="showMentionList" v-if="isGroup">
+            <el-icon><User /></el-icon>
+          </el-button>
+          <el-button type="text" class="toolbar-btn" title="聊天信息" @click="toggleSidePanel">
+            <el-icon><UserFilled /></el-icon>
+          </el-button>
         </el-button-group>
       </div>
 
@@ -257,7 +299,7 @@
         />
 
         <!-- Emoji选择器 -->
-        <div class="emoji-picker" v-show="showEmojiPicker">
+        <div class="emoji-picker" v-show="showEmojiPicker" ref="emojiPickerRef">
           <div
               v-for="emoji in commonEmojis"
               :key="emoji"
@@ -290,6 +332,68 @@
         @change="handleFileUpload"
         multiple
     />
+
+    <!-- 邀请成员对话框 -->
+    <el-dialog
+        v-model="addMemberDialogVisible"
+        title="邀请群成员"
+        width="460px"
+        :close-on-click-modal="false"
+    >
+      <div class="add-member-dialog">
+        <div class="search-box-wrapper">
+          <el-input
+              v-model="searchKeyword"
+              placeholder="搜索用户姓名或部门..."
+              :prefix-icon="Search"
+              @input="handleSearchUsers"
+              class="search-input"
+          />
+        </div>
+        <div class="search-results" v-if="searchResults.length > 0">
+          <div
+              v-for="user in searchResults"
+              :key="user.id"
+              class="search-result-item"
+              :class="{ disabled: isUserInGroup(user.id), selected: selectedUsers[user.id] }"
+              @click="selectUser(user)"
+          >
+            <el-avatar :size="40" :src="getValidImageUrl(user.avatar)" class="result-avatar">
+              {{ user.name?.charAt(0) }}
+            </el-avatar>
+            <div class="search-result-info">
+              <div class="search-result-name">{{ user.name }}</div>
+              <div class="search-result-dept">{{ user.dept || '未设置部门' }}</div>
+            </div>
+            <div class="result-checkbox">
+              <el-checkbox 
+                  v-model="selectedUsers[user.id]" 
+                  :disabled="isUserInGroup(user.id)"
+                  class="checkbox-custom"
+              ></el-checkbox>
+              <span v-if="isUserInGroup(user.id)" class="in-group-text">已在群中</span>
+            </div>
+          </div>
+        </div>
+        <div class="no-results" v-else-if="searchKeyword && !searching">
+          <el-icon class="no-result-icon"><User /></el-icon>
+          <p>未找到匹配的用户</p>
+        </div>
+        <div class="empty-hint" v-else-if="!searchKeyword">
+          <el-icon class="empty-icon"><Search /></el-icon>
+          <p>输入关键词搜索要邀请的成员</p>
+        </div>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button class="dialog-btn-cancel" @click="addMemberDialogVisible = false">取消</el-button>
+          <el-button class="dialog-btn-confirm" type="primary" @click="confirmAddMembers" :loading="addingMembers">
+            发送邀请
+          </el-button>
+        </span>
+      </template>
+    </el-dialog>
+
   </div>
 </template>
 
@@ -308,9 +412,15 @@ import {
   VideoCamera,
   Phone,
   User,
+  UserFilled,
   More,
   Close,
-  Delete
+  Delete,
+  ChatDotRound,
+  Paperclip,
+  Search,
+  Setting,
+  FolderOpened
 } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 
@@ -339,22 +449,26 @@ const hoverMessageId = ref(null)
 const loadingHistory = ref(false)
 const hasMoreHistory = ref(true)
 
+// 添加成员相关状态
+const addMemberDialogVisible = ref(false)
+const searchKeyword = ref('')
+const searchResults = ref([])
+const selectedUsers = ref({})
+const searching = ref(false)
+const addingMembers = ref(false)
+
 // Refs
 const messageAreaRef = ref(null)
 const messageInputRef = ref(null)
 const fileInputRef = ref(null)
+const emojiPickerRef = ref(null)
 
 // 计算属性
 const isGroup = computed(() => props.session.type === 'group')
 const sessionName = computed(() => props.session.name || '未知会话')
 const sessionAvatar = computed(() => props.session.avatar || '')
 const isGroupCreator = computed(() => {
-  console.log('isGroupCreator 计算属性被调用')
-  console.log('session:', props.session)
-  console.log('session.creatorId:', props.session.creatorId)
-  console.log('currentUserId.value:', currentUserId.value)
   const result = isGroup.value && Number(props.session.creatorId) === currentUserId.value
-  console.log('isGroupCreator 结果:', result)
   return result
 })
 
@@ -444,17 +558,39 @@ onMounted(async () => {
   nextTick(() => {
     messageInputRef.value?.focus()
   })
+
+  // 添加点击外部关闭表情选择器的监听
+  document.addEventListener('click', handleClickOutsideEmojiPicker)
 })
 
 onUnmounted(() => {
   // 清理WebSocket监听
   webSocketService.off('chat', handleIncomingMessage)
   webSocketService.off('group_chat', handleIncomingMessage)
+  webSocketService.off('read_status', handleReadStatus)
+  webSocketService.off('recall_message', handleMessageRecall)
+
+  // 移除点击外部关闭表情选择器的监听
+  document.removeEventListener('click', handleClickOutsideEmojiPicker)
 })
+
+// 监听session变化，重新加载数据
+watch(() => props.session, async (newSession) => {
+  if (newSession) {
+    await loadInitialData()
+    scrollToBottom()
+  }
+}, { deep: true })
 
 // 初始化加载
 async function loadInitialData() {
   try {
+    // 检查session ID是否存在
+    if (!props.session?.id) {
+      console.warn('会话ID为空，跳过加载聊天历史')
+      return
+    }
+    
     if (isGroup.value) {
       // 加载群成员
       const membersResponse = await chatApi.getGroupMembers(props.session.id)
@@ -463,17 +599,20 @@ async function loadInitialData() {
       // 预加载群成员信息
       await preloadGroupMembersInfo()
 
-      // 加载群聊历史
-      const historyResponse = await chatApi.getGroupHistory(props.session.id, 50)
-      messages.value = historyResponse || []
+      // 加载群聊历史（第一页）
+      const historyResponse = await chatApi.getGroupHistory(props.session.id, 1, 50)
+      // 反转消息顺序，使最早的消息在前面
+      messages.value = (historyResponse || []).reverse()
     } else {
-      // 加载单聊历史
+      // 加载单聊历史（第一页）
       const historyResponse = await chatApi.getPrivateHistory(
           currentUserId.value,
           props.session.id,
+          1,
           50
       )
-      messages.value = historyResponse || []
+      // 反转消息顺序，使最早的消息在前面
+      messages.value = (historyResponse || []).reverse()
       
       // 加载对方用户信息
       await loadUserInfo(props.session.id)
@@ -488,6 +627,30 @@ function setupWebSocketListeners() {
   webSocketService.on('chat', handleIncomingMessage)
   webSocketService.on('group_chat', handleIncomingMessage)
   webSocketService.on('ack', handleMessageAck)
+  webSocketService.on('read_status', handleReadStatus)
+  webSocketService.on('recall_message', handleMessageRecall)
+}
+
+// 处理消息撤回
+function handleMessageRecall(recallData) {
+  // 更新本地消息状态
+  const messageIndex = messages.value.findIndex(m => m.id === recallData.messageId)
+  if (messageIndex !== -1) {
+    messages.value[messageIndex].content = '[消息已撤回]'
+    messages.value[messageIndex].status = 2 // 已撤回
+  }
+}
+
+// 处理已读状态更新
+function handleReadStatus(readStatusData) {
+  // 检查是否是当前会话的消息
+  if (readStatusData.senderId === props.session.id || readStatusData.receiverId === props.session.id) {
+    // 更新消息状态
+    const messageIndex = messages.value.findIndex(m => m.id === readStatusData.messageId)
+    if (messageIndex !== -1) {
+      messages.value[messageIndex].status = readStatusData.status
+    }
+  }
 }
 
 // 处理收到的消息
@@ -499,7 +662,7 @@ function handleIncomingMessage(messageData) {
 
   if (isCurrentSession) {
     // 添加到消息列表
-    messages.value.push({
+    const newMessage = {
       id: messageData.messageId || Date.now(),
       senderId: messageData.senderId,
       receiverId: messageData.receiverId,
@@ -507,7 +670,8 @@ function handleIncomingMessage(messageData) {
       contentType: messageData.contentType || 0,
       createTime: new Date(messageData.timestamp || Date.now()),
       status: messageData.senderId === currentUserId.value ? 1 : 0
-    })
+    }
+    messages.value.push(newMessage)
 
     // 滚动到底部
     nextTick(() => {
@@ -517,8 +681,22 @@ function handleIncomingMessage(messageData) {
     // 如果是对方的消息，标记为已读
     if (messageData.senderId !== currentUserId.value) {
       markMessagesAsRead(messageData.senderId)
+      
+      // 通过WebSocket发送已读状态
+      sendReadStatus(messageData.senderId, messageData.messageId)
     }
   }
+}
+
+// 发送已读状态
+function sendReadStatus(senderId, messageId) {
+  const readStatusData = {
+    senderId: currentUserId.value,
+    receiverId: senderId,
+    messageId: messageId,
+    status: 1 // 已读
+  }
+  webSocketService.send('read_status', readStatusData)
 }
 
 // 发送消息
@@ -622,6 +800,24 @@ function insertEmoji(emoji) {
       textarea.focus()
     })
   }
+  // 插入表情后关闭表情选择器
+  showEmojiPicker.value = false
+}
+
+// 点击外部关闭表情选择器
+function handleClickOutsideEmojiPicker(event) {
+  if (showEmojiPicker.value) {
+    const emojiPicker = emojiPickerRef.value
+    const toolbarBtn = document.querySelector('.toolbar-btn:first-child')
+    
+    // 检查点击是否在表情选择器或表情按钮内部
+    const isInsidePicker = emojiPicker && emojiPicker.contains(event.target)
+    const isInsideToolbarBtn = toolbarBtn && toolbarBtn.contains(event.target)
+    
+    if (!isInsidePicker && !isInsideToolbarBtn) {
+      showEmojiPicker.value = false
+    }
+  }
 }
 
 // 回复消息
@@ -685,16 +881,33 @@ async function loadMoreHistory() {
       return
     }
 
-    // 这里可以根据你的API设计加载更早的消息
-    // 示例：加载比 oldestMessage.createTime 更早的消息
-    console.log('加载更多历史消息...')
+    let moreMessages
+    if (isGroup.value) {
+      // 加载群聊历史
+      moreMessages = await chatApi.getGroupHistory(
+          props.session.id,
+          1,
+          50,
+          oldestMessage.id
+      )
+    } else {
+      // 加载单聊历史
+      moreMessages = await chatApi.getPrivateHistory(
+          currentUserId.value,
+          props.session.id,
+          1,
+          50,
+          oldestMessage.id
+      )
+    }
 
-    // 模拟加载
-    await new Promise(resolve => setTimeout(resolve, 500))
-
-    // 实际项目中应该调用API并合并结果
-    // const response = await chatApi.getHistory(...)
-    // messages.value = [...response.data, ...messages.value]
+    if (moreMessages && moreMessages.length > 0) {
+      // 将新消息添加到消息列表的前面（需要反转，因为后端返回的是降序）
+      messages.value = [...moreMessages.reverse(), ...messages.value]
+    } else {
+      // 没有更多消息了
+      hasMoreHistory.value = false
+    }
 
   } catch (error) {
     console.error('加载历史消息失败:', error)
@@ -835,61 +1048,116 @@ function getReplyContent(replyTo) {
 function handleHeaderCommand(command) {
   switch (command) {
     case 'search':
-      console.log('查找聊天记录')
+      // 查找聊天记录
       break
     case 'members':
-      console.log('查看群成员')
+      // 查看群成员
       break
     case 'info':
-      console.log('聊天信息')
+      // 聊天信息
       break
     case 'clear':
-      if (confirm('确定要清空聊天记录吗？')) {
+      ElMessageBox.confirm(
+        '确定要清空聊天记录吗？',
+        '清空聊天记录',
+        {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      ).then(() => {
         messages.value = []
-      }
+      }).catch(() => {
+        // 用户取消操作
+      })
       break
   }
 }
 
 function handleMentionClick(userId) {
-  console.log('点击提及用户:', userId)
+  // 点击提及用户
 }
 
 function likeMessage(message) {
-  console.log('点赞消息:', message.id)
+  // 点赞消息
 }
 
+// 显示消息菜单
 function showMessageMenu(message) {
-  console.log('显示消息菜单:', message.id)
+  if (message.senderId === currentUserId.value) {
+    // 检查消息是否可以撤回（例如发送时间不超过2分钟）
+    const messageTime = new Date(message.createTime).getTime()
+    const now = Date.now()
+    const canRecall = now - messageTime < 2 * 60 * 1000 // 2分钟内可撤回
+    
+    if (canRecall) {
+      ElMessageBox.confirm(
+        '确定要撤回这条消息吗？',
+        '撤回消息',
+        {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }
+      ).then(async () => {
+        await handleRecallMessage(message.id)
+      }).catch(() => {
+        // 用户取消操作
+      })
+    } else {
+      ElMessage.warning('消息已超过撤回时间限制')
+    }
+  }
+}
+
+// 处理撤回消息
+async function handleRecallMessage(messageId) {
+  try {
+    const success = await chatApi.recallMessage(messageId, currentUserId.value)
+    if (success) {
+      // 更新本地消息状态
+      const messageIndex = messages.value.findIndex(m => m.id === messageId)
+      if (messageIndex !== -1) {
+        messages.value[messageIndex].content = '[消息已撤回]'
+        messages.value[messageIndex].status = 2 // 已撤回
+      }
+      
+      // 通过WebSocket通知其他用户
+      const recallData = {
+        messageId: messageId,
+        status: 2 // 已撤回
+      }
+      webSocketService.send('recall_message', recallData)
+      
+      ElMessage.success('消息撤回成功')
+    } else {
+      ElMessage.error('消息撤回失败，请重试')
+    }
+  } catch (error) {
+    console.error('撤回消息失败:', error)
+    ElMessage.error('消息撤回失败，请重试')
+  }
 }
 
 function startVoiceCall() {
-  console.log('开始语音通话')
+  // 开始语音通话
 }
 
 function startVideoCall() {
-  console.log('开始视频通话')
+  // 开始视频通话
 }
 
 function showMemberInfo(member) {
-  console.log('显示成员信息:', member)
+  // 显示成员信息
 }
 
 function handlePaste(event) {
   // 处理粘贴事件，可以检查粘贴的内容
-  console.log('粘贴内容:', event.clipboardData.getData('text'))
 }
 
 // 处理删除群聊
 async function handleDeleteGroup() {
-  console.log('=== 开始删除群聊流程 ===')
-  console.log('删除群聊按钮点击')
-  console.log('当前会话:', props.session)
-  console.log('当前用户ID:', currentUserId.value)
-  console.log('是否是群主:', isGroupCreator.value)
-  
   try {
-    console.log('显示确认对话框')
     await ElMessageBox.confirm(
       '确定要删除这个群聊吗？删除后将无法恢复。',
       '删除群聊',
@@ -901,31 +1169,127 @@ async function handleDeleteGroup() {
     )
 
     // 用户点击了确定
-    console.log('用户确认删除群聊:', props.session.id)
     const chatStore = useChatStore()
-    console.log('获取 chatStore 实例:', chatStore)
-    console.log('调用 chatStore.deleteGroup 方法')
     const success = await chatStore.deleteGroup(props.session.id)
-    console.log('删除群聊结果:', success)
     if (success) {
-      console.log('删除群聊成功，触发父组件更新')
       ElMessage.success('群聊删除成功')
       // 触发父组件更新
       emit('group-deleted', props.session.id)
     } else {
-      console.log('删除群聊失败')
       ElMessage.error('删除群聊失败，请重试')
     }
   } catch (error) {
     // 用户取消删除
-    if (error === 'cancel') {
-      console.log('用户取消删除操作')
-    } else {
+    if (error !== 'cancel') {
       console.error('删除群聊失败:', error)
       ElMessage.error('删除群聊失败，请重试')
     }
   }
-  console.log('=== 删除群聊流程结束 ===')
+}
+
+// 显示添加成员对话框
+function showAddMemberDialog() {
+  addMemberDialogVisible.value = true
+  searchKeyword.value = ''
+  searchResults.value = []
+  selectedUsers.value = {}
+}
+
+// 搜索用户
+async function handleSearchUsers() {
+  if (!searchKeyword.value.trim()) {
+    searchResults.value = []
+    return
+  }
+
+  searching.value = true
+  try {
+    const users = await chatApi.searchUsers(currentUserId.value, searchKeyword.value)
+    searchResults.value = users || []
+  } catch (error) {
+    console.error('搜索用户失败:', error)
+    ElMessage.error('搜索用户失败，请重试')
+  } finally {
+    searching.value = false
+  }
+}
+
+// 检查用户是否已经在群中
+function isUserInGroup(userId) {
+  return groupMembers.value.some(member => Number(member.id) === Number(userId))
+}
+
+// 选择用户
+function selectUser(user) {
+  if (!isUserInGroup(user.id)) {
+    // 使用展开运算符创建新对象，确保Vue能检测到变化
+    selectedUsers.value = {
+      ...selectedUsers.value,
+      [user.id]: !selectedUsers.value[user.id]
+    }
+  }
+}
+
+// 确认发送邀请
+async function confirmAddMembers() {
+  const selectedIds = Object.keys(selectedUsers.value).filter(id => selectedUsers.value[id])
+  if (selectedIds.length === 0) {
+    ElMessage.warning('请选择要邀请的成员')
+    return
+  }
+
+  addingMembers.value = true
+  try {
+    let successCount = 0
+    for (const memberId of selectedIds) {
+      const success = await chatApi.inviteGroupMember(props.session.id, currentUserId.value, Number(memberId))
+      if (success) {
+        successCount++
+      }
+    }
+
+    if (successCount > 0) {
+      ElMessage.success(`成功发送 ${successCount} 个邀请`)
+      addMemberDialogVisible.value = false
+    } else {
+      ElMessage.error('发送邀请失败，请重试')
+    }
+  } catch (error) {
+    console.error('发送邀请失败:', error)
+    ElMessage.error('发送邀请失败，请重试')
+  } finally {
+    addingMembers.value = false
+  }
+}
+
+// 处理移除成员
+async function handleRemoveMember(memberId) {
+  try {
+    await ElMessageBox.confirm(
+      '确定要移除这个成员吗？',
+      '移除成员',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+
+    const success = await chatApi.removeGroupMember(props.session.id, currentUserId.value, memberId)
+    if (success) {
+      ElMessage.success('成员移除成功')
+      // 重新加载群成员
+      await loadInitialData()
+    } else {
+      ElMessage.error('移除成员失败，请重试')
+    }
+  } catch (error) {
+    // 用户取消操作
+    if (error !== 'cancel') {
+      console.error('移除成员失败:', error)
+      ElMessage.error('移除成员失败，请重试')
+    }
+  }
 }
 
 // 获取有效的图片URL，避免blob URL错误
@@ -964,10 +1328,27 @@ function getValidImageUrl(url) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 20px;
+  padding: 14px 20px;
   background: white;
-  border-bottom: 1px solid #e4e7ed;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid #f0f0f0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+.header-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  margin-left: 4px;
+  transition: all 0.2s;
+  color: #6b7280;
+}
+
+.header-btn:hover {
+  background: #f3f4f6;
+  color: #374151;
 }
 
 .header-left {
@@ -1357,6 +1738,43 @@ function getValidImageUrl(url) {
   margin-bottom: 12px;
 }
 
+.toolbar-group {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  transition: all 0.2s;
+  color: #6b7280;
+}
+
+.toolbar-btn:hover {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.reply-close-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.2s;
+  color: #9ca3af;
+}
+
+.reply-close-btn:hover {
+  background: #e5e7eb;
+  color: #374151;
+}
+
 .text-input-wrapper {
   position: relative;
 }
@@ -1418,4 +1836,230 @@ function getValidImageUrl(url) {
 .panel-content::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
 }
-</style>
+
+/* 成员操作样式 */
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 添加成员对话框样式 */
+.panel-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.invite-btn {
+  flex: 1;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-weight: 500;
+  padding: 10px;
+  transition: all 0.2s;
+}
+
+.invite-btn:hover {
+  background: linear-gradient(135deg, #7c8eea 0%, #865ba2 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.delete-group-btn {
+  flex: 1;
+  background: #fff;
+  border: 1px solid #ff4d4f;
+  border-radius: 10px;
+  color: #ff4d4f;
+  font-weight: 500;
+  padding: 10px;
+  transition: all 0.2s;
+}
+
+.delete-group-btn:hover {
+  background: #fff1f0;
+  border-color: #ff7875;
+  color: #ff7875;
+}
+
+.member-tag {
+  margin-right: 4px;
+}
+
+.remove-member-btn {
+  opacity: 0;
+  background: transparent;
+  border: none;
+  color: #ff4d4f;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.member-item:hover .remove-member-btn {
+  opacity: 1;
+}
+
+.remove-member-btn:hover {
+  background: #fff1f0;
+}
+
+.add-member-dialog {
+  padding: 8px 0;
+}
+
+.search-box-wrapper {
+  position: relative;
+}
+
+.search-input {
+  border-radius: 12px;
+  border: 1px solid #e8e8e8;
+  padding: 12px 16px;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+
+.search-input:focus {
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.search-results {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 16px;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.search-result-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.search-result-item:last-child {
+  border-bottom: none;
+}
+
+.search-result-item:hover:not(.disabled) {
+  background: #f0f5ff;
+}
+
+.search-result-item.selected {
+  background: #eef2ff;
+}
+
+.search-result-item.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.result-avatar {
+  flex-shrink: 0;
+}
+
+.search-result-info {
+  flex: 1;
+  margin-left: 14px;
+}
+
+.search-result-name {
+  font-weight: 500;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+
+.search-result-dept {
+  font-size: 12px;
+  color: #909399;
+}
+
+.result-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox-custom {
+  --el-checkbox-input-border-radius: 4px;
+}
+
+.in-group-text {
+  font-size: 12px;
+  color: #909399;
+}
+
+.no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: #909399;
+}
+
+.no-result-icon {
+  font-size: 40px;
+  margin-bottom: 12px;
+  color: #d9d9d9;
+}
+
+.no-results p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.empty-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  color: #909399;
+}
+
+.empty-icon {
+  font-size: 40px;
+  margin-bottom: 12px;
+  color: #d9d9d9;
+}
+
+.empty-hint p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.dialog-btn-cancel {
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.dialog-btn-confirm {
+  padding: 8px 24px;
+  border-radius: 8px;
+  font-weight: 500;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+}
+
+.dialog-btn-confirm:hover {
+  background: linear-gradient(135deg, #7c8eea 0%, #865ba2 100%);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}</style>
